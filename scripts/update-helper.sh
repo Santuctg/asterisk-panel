@@ -191,7 +191,7 @@ EnvironmentFile=/etc/asterisk-panel/server.env
 Environment=DB_DRIVER=sqlite
 Environment=DB_NAME=$APP/storage/database/asterisk_panel.sqlite
 Environment=CDR_CSV_PATH=/var/log/asterisk/cdr-csv/Master.csv
-ExecStart=/usr/bin/php $APP/scripts/import-cdr.php
+ExecStart=$APP/scripts/import-cdr-all.sh
 EOF
     cat >/etc/systemd/system/asterisk-panel-cdr.timer <<'EOF'
 [Unit]

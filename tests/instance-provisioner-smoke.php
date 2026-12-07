@@ -64,4 +64,11 @@ $check(str_contains($script, 'systemctl') && str_contains($script, 'ufw'),
 $check(str_contains($script, 'InstanceProvisioner') && str_contains($script, 'ConfigGenerator'),
     'the installer provisions the instance and generates its panel config');
 
+// Every instance writes its own CDR CSV; one wrapper must import them all.
+$check(is_file(BASE_PATH . '/scripts/import-cdr-all.sh'), 'the multi-instance CDR import wrapper exists');
+$installer = file_get_contents(BASE_PATH . '/scripts/install-server-ubuntu.sh');
+$helper = file_get_contents(BASE_PATH . '/scripts/update-helper.sh');
+$check(str_contains($installer, 'import-cdr-all.sh') && str_contains($helper, 'import-cdr-all.sh'),
+    'the CDR services run the multi-instance importer');
+
 echo "Instance provisioner smoke checks passed.\n";
