@@ -17,7 +17,7 @@ verify_release_head() {
         || { echo "Invalid release version: $version" >&2; return 1; }
     tag="v$version"
     git -C "$REPO" fetch --quiet --force origin "refs/tags/$tag:refs/tags/$tag" \
-        || { echo "Release tag $tag was not found on origin." >&2; return 1; }
+        || { echo "Release tag $tag was not found on origin. It is created automatically by the Release tag GitHub Action after merging to main; if it is still missing, push it manually: git tag $tag && git push origin $tag" >&2; return 1; }
     local tag_head
     tag_head="$(git -C "$REPO" rev-list -n 1 "$tag")"
     [[ -n "$tag_head" && "$tag_head" == "$expected_head" ]] \

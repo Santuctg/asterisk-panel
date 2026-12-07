@@ -1,0 +1,47 @@
+name: Release tag
+
+# The in-app updater only installs a version whose tag vX.Y.Z exists on origin
+# and points at main's HEAD. Tagging by hand after every merge was forgotten
+# repeatedly and blocked updates, so main tags itself.
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: release-tag
+  cancel-in-progress: false
+
+jobs:
+  tag:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Ensure vX.Y.Z tag matches main HEAD
+        run: |
+          set -euo pipefail
+          version="$(sed -n "s/.*'version'[[:space:]]*=>[[:space:]]*'\([^']*\)'.*/\1/p" resources/config/app.php | head -n 1)"
+          if [[ ! "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+            echo "::error::Could not read a release version from resources/config/app.php"
+            exit 1
+          fi
+          tag="v${version}"
+          head="$(git rev-parse HEAD)"
+          if git rev-parse -q --verify "refs/tags/${tag}" >/dev/null; then
+            existing="$(git rev-list -n 1 "${tag}")"
+            if [[ "$existing" != "$head" ]]; then
+              echo "::error::Tag ${tag} already points at ${existing}, not main HEAD ${head}. Bump the version in resources/config/app.php."
+              exit 1
+            fi
+            echo "Tag ${tag} already matches main HEAD."
+            exit 0
+          fi
+          git tag "${tag}"
+          git push origin "${tag}"
+          echo "Created ${tag} at ${head}."
