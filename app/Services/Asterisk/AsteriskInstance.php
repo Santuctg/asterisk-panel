@@ -73,7 +73,7 @@ final class AsteriskInstance
         $rtpStart = 20000 + $tenantId * 2000;
         $db->insert('asterisk_instances', [
             'tenant_id'    => $tenantId,
-            'config_dir'   => '/etc/asterisk/tenants/' . $context,
+            'config_dir'   => '/etc/asterisk/tenants/' . $context . '/asterisk_panel',
             'ami_host'     => '127.0.0.1',
             'ami_port'     => self::DEFAULT_AMI_PORT + $tenantId,
             'ami_user'     => 'asterisk-panel',
@@ -107,6 +107,12 @@ final class AsteriskInstance
     public function configDir(): string
     {
         return rtrim((string) ($this->data['config_dir'] ?? ''), '/');
+    }
+
+    /** Asterisk's astetcdir for this instance (the parent of the managed dir). */
+    public function rootDir(): string
+    {
+        return dirname($this->configDir());
     }
 
     public function httpPort(): int

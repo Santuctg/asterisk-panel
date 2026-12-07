@@ -24,7 +24,8 @@ $check(App\Services\Asterisk\AsteriskInstance::forTenant($a)->isLegacy(), 'a ten
 
 App\Services\Asterisk\AsteriskInstance::ensureForTenant($b);
 $instance = App\Services\Asterisk\AsteriskInstance::forTenant($b);
-$check(!$instance->isLegacy() && $instance->configDir() === '/etc/asterisk/tenants/tenant_b', 'tenant instance resolves its own config dir');
+$check(!$instance->isLegacy() && $instance->configDir() === '/etc/asterisk/tenants/tenant_b/asterisk_panel', 'tenant instance resolves its own config dir');
+$check($instance->rootDir() === '/etc/asterisk/tenants/tenant_b', 'tenant instance root is the parent of the managed dir');
 $check($instance->ami()['port'] > 5038 && $instance->httpPort() > 8088, 'tenant instance derives unique AMI and HTTP ports');
 $check($instance->rtpRange()[0] > 20000, 'tenant instance keeps its RTP range outside the legacy one');
 $check($instance->serviceName() === 'asterisk@tenant_b', 'tenant instance names its systemd unit');

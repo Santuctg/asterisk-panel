@@ -28,9 +28,11 @@ final class ConfigGenerator
     private string $dir;
     private \App\Core\Database $db;
 
-    public function __construct()
+    public function __construct(?AsteriskInstance $instance = null)
     {
-        $this->dir  = rtrim((string) Config::get('asterisk.config_dir', '/etc/asterisk/asterisk_panel'), '/');
+        $this->dir  = rtrim($instance !== null
+            ? $instance->configDir()
+            : (string) Config::get('asterisk.config_dir', '/etc/asterisk/asterisk_panel'), '/');
         $this->db   = App::getInstance()->db();
     }
 
