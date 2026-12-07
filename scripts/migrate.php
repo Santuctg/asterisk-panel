@@ -50,6 +50,10 @@ if ($hasTimeConditions && $hasTimeConditionLink) {
           AND NOT EXISTS (SELECT 1 FROM outbound_route_schedules s WHERE s.outbound_route_id = o.id)');
 }
 if ($driver === 'sqlite') {
+    $tenantColumns = array_column($db->all('PRAGMA table_info(tenants)'), 'name');
+    if (!in_array('sip_port', $tenantColumns, true)) {
+        $pdo->exec('ALTER TABLE tenants ADD COLUMN sip_port INTEGER');
+    }
     $auditColumns = array_column($db->all('PRAGMA table_info(audit_log)'), 'name');
     if (!in_array('tenant_id', $auditColumns, true)) {
         $pdo->exec('ALTER TABLE audit_log ADD COLUMN tenant_id INTEGER REFERENCES tenants(id) ON DELETE SET NULL');
@@ -157,6 +161,13 @@ if ($driver === 'sqlite') {
         $pdo->exec('ALTER TABLE announcements ADD COLUMN original_filename VARCHAR(255)');
     }
 } else {
+    $hasTenantSipPort = (int) $db->scalar(
+        'SELECT COUNT(*) FROM information_schema.COLUMNS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = ? AND COLUMN_NAME = ?',
+        ['tenants', 'sip_port']
+    );
+    if (!$hasTenantSipPort) {
+        $pdo->exec('ALTER TABLE tenants ADD COLUMN sip_port INT NULL');
+    }
     $hasAuditTenant = (int) $db->scalar(
         'SELECT COUNT(*) FROM information_schema.COLUMNS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = ? AND COLUMN_NAME = ?',
         ['audit_log', 'tenant_id']

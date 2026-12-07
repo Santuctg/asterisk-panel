@@ -148,7 +148,7 @@ final class ProvisioningService
             'SIP_AUTH'     => $sipUser,
             'DOMAIN'       => $sipHost,
             'SIP_SERVER'   => $sipHost,
-            'SIP_PORT'     => SipPort::configured(),
+            'SIP_PORT'     => SipPort::forTenant((int) ($d['tenant_id'] ?? $e['tenant_id'] ?? 0) ?: null),
             'PROXY'        => $sipHost,
             'REGISTRAR'    => $sipHost,
             'NAME'         => $e['name'] ?? ($d['description'] ?? 'Phone'),

@@ -98,6 +98,10 @@ $timezoneOpts = timezone_options();
                     <?php echo field_text('domain', 'Domain / SIP realm', '', [
                         'placeholder' => 'e.g. acme.example.com',
                     ]); ?>
+                    <?php echo field_text('sip_port', 'SIP port (optional)', '', [
+                        'placeholder' => 'System default: ' . \App\Services\Asterisk\SipPort::configured(),
+                        'hint' => 'UDP port for this tenant. Open it in the firewall and keep it free of other services. Leave empty to share the system SIP port.',
+                    ]); ?>
                     <?php echo field_select('timezone', 'Timezone', $timezoneOpts, 'America/New_York'); ?>
                     <?php echo field_text('contact_email', 'Contact email', '', ['type' => 'email']); ?>
                     <?php echo field_text('contact_phone', 'Contact phone', ''); ?>
@@ -128,6 +132,7 @@ $timezoneOpts = timezone_options();
         submit.textContent = 'Save changes';
         form.elements['name'].value = d.name || '';
         form.elements['domain'].value = d.domain || '';
+        form.elements['sip_port'].value = d.sip_port || '';
         form.elements['timezone'].value = d.timezone || 'America/New_York';
         form.elements['contact_email'].value = d.contact_email || '';
         form.elements['contact_phone'].value = d.contact_phone || '';
