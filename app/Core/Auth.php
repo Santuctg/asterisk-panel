@@ -152,6 +152,15 @@ final class Auth
         if (!is_array($permissions) && in_array($role, ['admin','user'], true)) {
             $permissions = self::defaultPermissions($role);
         }
+        // The built-in Admin role is the tenant owner: it always keeps every
+        // assignable ability, so a new feature (or a mis-edited role row) can
+        // never lock the tenant out.
+        if ($role === 'admin') {
+            $permissions = array_values(array_unique(array_merge(
+                is_array($permissions) ? $permissions : [],
+                self::defaultPermissions('admin')
+            )));
+        }
         if (!is_array($permissions)) { return false; }
         if (in_array($ability, $permissions, true)) { return true; }
         // Manage permission always includes the corresponding read-only view.
