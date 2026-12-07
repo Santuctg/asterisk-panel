@@ -2,14 +2,74 @@
 set -Eeuo pipefail
 umask 077
 
-[[ ${EUID} -eq 0 ]] || { echo "This helper must run as root." >&2; exit 1; }
 MODE="${1:-}"
+CERT_BASE="${CERT_BASE:-/etc/letsencrypt}"
+
+inspect_cert() {
+    local domain cert
+    domain="$(printf '%s' "$1" | tr '[:upper:]' '[:lower:]')"
+    [[ "$domain" != *$'\n'* && "$domain" != *$'\r'* ]] || { echo "Invalid certificate domain." >&2; exit 2; }
+    [[ "$domain" =~ ^([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}$ ]] || { echo "Invalid certificate domain." >&2; exit 2; }
+    cert="${CERT_BASE%/}/live/${domain}/cert.pem"
+    [[ -e "$cert" ]] || { echo "No installed certificate for ${domain}." >&2; exit 3; }
+    python3 - "$cert" "$domain" "$CERT_BASE" <<'PY'
+import datetime, json, os, re, subprocess, sys
+
+cert, domain, base = sys.argv[1], sys.argv[2], sys.argv[3]
+# Certbot's live/ entries are symlinks into archive/; resolve them but never
+# leave the Let's Encrypt tree.
+real = os.path.realpath(cert)
+root = os.path.realpath(base)
+if os.path.commonpath([real, root]) != root or not os.path.isfile(real):
+    print(f"No installed certificate for {domain}.", file=sys.stderr)
+    sys.exit(3)
+cert = real
+
+def openssl(*args):
+    return subprocess.check_output(["openssl", "x509", "-in", cert, "-noout", *args], text=True)
+
+def one_line(value):
+    return " ".join(value.split())
+
+def field(flag):
+    output = openssl(flag, "-nameopt", "RFC2253")
+    return output.split("=", 1)[1].strip() if "=" in output else ""
+
+def stamp(flag):
+    raw = one_line(openssl(flag).split("=", 1)[1]).replace(" GMT", "")
+    return datetime.datetime.strptime(raw, "%b %d %H:%M:%S %Y").replace(tzinfo=datetime.timezone.utc)
+
+not_before = stamp("-startdate")
+not_after = stamp("-enddate")
+now = datetime.datetime.now(datetime.timezone.utc)
+text = subprocess.check_output(["openssl", "x509", "-in", cert, "-noout", "-text"], text=True)
+sans = ",".join(re.findall(r"DNS:([A-Za-z0-9*._-]+)", text))
+print(json.dumps({
+    "domain": domain,
+    "subject": field("-subject"),
+    "issuer": field("-issuer"),
+    "not_before": not_before.isoformat().replace("+00:00", "Z"),
+    "not_after": not_after.isoformat().replace("+00:00", "Z"),
+    "days_left": (not_after - now).days,
+    "sans": sans,
+}))
+PY
+}
+
+# Inspect is read-only over the public certificate. It still runs through
+# sudo as root in production, but does not require root itself.
+if [[ "$MODE" == inspect && $# -eq 2 ]]; then
+    inspect_cert "$2"
+    exit 0
+fi
+
+[[ ${EUID} -eq 0 ]] || { echo "This helper must run as root." >&2; exit 1; }
 if [[ "$MODE" == issue && $# -eq 1 ]]; then
     STATE_NAME=acme-dns.json
 elif [[ "$MODE" == issue-tenant && $# -eq 2 && "${2:-}" =~ ^[1-9][0-9]*$ ]]; then
     STATE_NAME="tenant-${2}.json"
 else
-    echo "Usage: asterisk-panel-ssl issue | issue-tenant TENANT_ID" >&2; exit 2
+    echo "Usage: asterisk-panel-ssl issue | issue-tenant TENANT_ID | inspect DOMAIN" >&2; exit 2
 fi
 [[ -f /etc/asterisk-panel/ssl-helper.conf && ! -L /etc/asterisk-panel/ssl-helper.conf ]] || { echo "Helper configuration is missing." >&2; exit 1; }
 source /etc/asterisk-panel/ssl-helper.conf
