@@ -26,6 +26,18 @@ if ((int) $db->scalar('SELECT COUNT(*) FROM roles WHERE tenant_id = ?', [$tid]) 
     throw new RuntimeException('Seeding is not idempotent.');
 }
 
+// A built-in Admin keeps every assignable ability even if its row predates a
+// permission or was edited: new features must reach the tenant owner.
+$adminUser = $db->insert('users', [
+    'tenant_id' => $tid, 'username' => 'admin1',
+    'password' => password_hash('x', PASSWORD_DEFAULT), 'role' => 'admin', 'active' => 1,
+]);
+$app->auth()->login($adminUser);
+$db->run("UPDATE roles SET permissions = '[]' WHERE tenant_id = ? AND slug = 'admin'", [$tid]);
+if (!$app->auth()->can('tenant_sip_port.manage') || !$app->auth()->can('dashboard.view')) {
+    throw new RuntimeException('Built-in Admin lost assignable abilities.');
+}
+
 $migrate = file_get_contents(BASE_PATH . '/scripts/migrate.php');
 if (!str_contains($migrate, 'TenantRoles::ensure')) {
     throw new RuntimeException('migrate.php does not seed built-in roles.');
