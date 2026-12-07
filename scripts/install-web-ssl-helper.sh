@@ -77,8 +77,10 @@ SUDOERS=/etc/sudoers.d/asterisk-panel-ssl
 cat >"$SUDOERS" <<EOF
 Cmnd_Alias ASTERISK_PANEL_SSL = /usr/local/sbin/asterisk-panel-ssl issue
 Cmnd_Alias ASTERISK_PANEL_TENANT_SSL = /usr/local/sbin/asterisk-panel-ssl issue-tenant *
+Cmnd_Alias ASTERISK_PANEL_SSL_INSPECT = /usr/local/sbin/asterisk-panel-ssl inspect *
 ${WEB_USER} ALL=(root) NOPASSWD: ASTERISK_PANEL_SSL
 ${WEB_USER} ALL=(root) NOPASSWD: ASTERISK_PANEL_TENANT_SSL
+${WEB_USER} ALL=(root) NOPASSWD: ASTERISK_PANEL_SSL_INSPECT
 EOF
 chmod 0440 "$SUDOERS"
 visudo -cf "$SUDOERS"

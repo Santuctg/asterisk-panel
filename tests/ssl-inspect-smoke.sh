@@ -29,4 +29,7 @@ done
 if CERT_BASE="$TMP/live" bash "$ROOT/scripts/acme-dns-ssl-helper.sh" inspect missing.example.com >/dev/null 2>&1; then
     echo "inspect accepted a missing certificate" >&2; exit 1
 fi
+grep -Eq 'asterisk-panel-ssl inspect \*' "$ROOT/scripts/install-web-ssl-helper.sh" || {
+    echo "sudoers allowlist is missing the inspect action" >&2; exit 1
+}
 echo "SSL inspect smoke checks passed."
