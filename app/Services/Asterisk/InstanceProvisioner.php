@@ -197,16 +197,27 @@ UNIT . "\n";
     public function requiredDirectories(): array
     {
         return [
-            // mkdir -p creates the parent as root:root 0750, which locks the
-            // Asterisk user out of the instance directories below it.
+            // mkdir -p creates every missing parent as root:root 0750, which
+            // locks the Asterisk user out of the directories below it.
             [dirname($this->rootDir()), 0755, 'root', 'root'],
             [$this->rootDir(), 0750, 'root', 'asterisk'],
             [$this->configDir(), 02775, 'www-data', 'asterisk'],
+            [dirname($this->spoolDir()), 0755, 'asterisk', 'asterisk'],
             [$this->spoolDir(), 02770, 'asterisk', 'asterisk'],
+            [dirname($this->libraryDir()), 0755, 'asterisk', 'asterisk'],
             [$this->libraryDir(), 0750, 'asterisk', 'asterisk'],
+            [dirname($this->logDir()), 0755, 'asterisk', 'asterisk'],
             [$this->logDir(), 0750, 'asterisk', 'asterisk'],
+            [dirname($this->runDir()), 0755, 'asterisk', 'asterisk'],
             [$this->runDir(), 0750, 'asterisk', 'asterisk'],
         ];
+    }
+
+    /** systemd-tmpfiles snippet re-creating the runtime directory after a reboot. */
+    public function tmpfilesConf(): string
+    {
+        return "d /run/asterisk/tenants 0755 asterisk asterisk -\n"
+            . "d {$this->runDir()} 0750 asterisk asterisk -\n";
     }
 
     /** @return list<string> written files (root only) */
@@ -253,6 +264,14 @@ UNIT . "\n";
         }
         chmod($unit, 0644);
         $written[] = $unit;
+
+        $tmpfiles = '/etc/tmpfiles.d/asterisk-panel-' . $this->context() . '.conf';
+        if (file_put_contents($tmpfiles, $this->tmpfilesConf()) === false) {
+            throw new \RuntimeException('Unable to write ' . $tmpfiles);
+        }
+        chmod($tmpfiles, 0644);
+        @shell_exec('systemd-tmpfiles --create ' . escapeshellarg($tmpfiles) . ' 2>/dev/null');
+        $written[] = $tmpfiles;
 
         return $written;
     }

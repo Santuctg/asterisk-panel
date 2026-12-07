@@ -63,8 +63,14 @@ $check(!str_contains($unit, 'User=asterisk'),
 $dirs = $p->requiredDirectories();
 $check(($dirs[0][0] ?? '') === '/etc/asterisk/tenants' && ($dirs[0][1] ?? 0) === 0755 && ($dirs[0][2] ?? '') === 'root',
     'the instance parent directory stays traversable by Asterisk');
+$check(in_array(['/run/asterisk/tenants', 0755, 'asterisk', 'asterisk'], $dirs, true)
+    && in_array(['/var/lib/asterisk/tenants', 0755, 'asterisk', 'asterisk'], $dirs, true)
+    && in_array(['/var/spool/asterisk/tenants', 0755, 'asterisk', 'asterisk'], $dirs, true),
+    'every runtime parent directory is owned by Asterisk');
 $check(in_array(['/etc/asterisk/tenants/acme/asterisk_panel', 02775, 'www-data', 'asterisk'], $dirs, true),
     'the managed config directory stays web-writable');
+$check(str_contains($p->tmpfilesConf(), 'd /run/asterisk/tenants/acme 0750 asterisk asterisk -'),
+    'tmpfiles recreates the runtime directory after a reboot');
 
 $script = file_get_contents(BASE_PATH . '/scripts/install-asterisk-instance.php');
 $check(str_contains($script, 'systemctl') && str_contains($script, 'ufw'),
