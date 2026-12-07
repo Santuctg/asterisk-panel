@@ -60,6 +60,9 @@ $statusClass = match ($status) {
                 <div><?= e($ssl['issued_at'] ?? '—') ?></div>
             </div>
         </div>
+        <?php if (!empty($ssl['certificate_expiry'])): ?>
+            <?php require dirname(__DIR__) . '/partials/certificate-info.php'; ?>
+        <?php endif; ?>
     </div>
 </div>
 
@@ -68,7 +71,7 @@ $statusClass = match ($status) {
         <div class="card-head"><h2>HTTPS is already active</h2><span class="badge green"><span class="dot"></span>Installed</span></div>
         <div class="card-body">
             <p class="muted mt-0">A valid certificate for <strong><?= e($ssl['certificate_domain'] ?? $ssl['domain']) ?></strong> is already installed and served by Nginx.</p>
-            <?php if (!empty($ssl['certificate_expiry'])): ?><p class="hint mb-0">Certificate expiry: <?= e($ssl['certificate_expiry']) ?></p><?php endif; ?>
+            <?php require dirname(__DIR__) . '/partials/certificate-info.php'; ?>
             <p class="hint mb-0">Hosted ACME-DNS registration is not required for the currently active certificate.</p>
         </div>
     </div>

@@ -25,7 +25,30 @@ final class SslManager
         $this->mergeInstalledCertificate($state);
         unset($state['username'], $state['password'], $state['subdomain']);
         $state['helper_ready'] = $this->helperReady();
-        return $state;
+        return array_merge($state, $this->certificateInfo($state));
+    }
+
+    /** Real certificate metadata, including certs issued outside the panel. */
+    private function certificateInfo(array $state): array
+    {
+        if (empty($state['certificate_present'])) {
+            return [];
+        }
+        $domain = (string) ($state['certificate_domain'] ?? $state['domain'] ?? '');
+        $info = (new CertificateInspector())->inspect($domain);
+        if ($info === []) {
+            return [];
+        }
+        $merged = [
+            'certificate_issuer'     => $info['issuer'] ?? null,
+            'certificate_not_before' => $info['not_before'] ?? null,
+            'certificate_expiry'     => $info['not_after'] ?? ($state['certificate_expiry'] ?? null),
+            'certificate_days_left'  => $info['days_left'] ?? null,
+        ];
+        if (empty($state['issued_at']) && !empty($info['not_before'])) {
+            $merged['issued_at'] = $info['not_before'];
+        }
+        return $merged;
     }
 
     /** Recognize certificates installed by the server installer too. */
