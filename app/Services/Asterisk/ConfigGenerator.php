@@ -27,16 +27,36 @@ final class ConfigGenerator
 {
     private string $dir;
     private \App\Core\Database $db;
+    /** When set, only this tenant's data is rendered into the instance's files. */
+    private ?int $scopeTenantId = null;
 
-    public function __construct()
+    public function __construct(?AsteriskInstance $instance = null)
     {
-        $this->dir  = rtrim((string) Config::get('asterisk.config_dir', '/etc/asterisk/asterisk_panel'), '/');
+        $this->dir  = rtrim($instance !== null
+            ? $instance->configDir()
+            : (string) Config::get('asterisk.config_dir', '/etc/asterisk/asterisk_panel'), '/');
         $this->db   = App::getInstance()->db();
+        $this->scopeTenantId = $instance !== null && !$instance->isLegacy() ? $instance->tenantId() : null;
     }
 
     public function dir(): string
     {
         return $this->dir;
+    }
+
+    /** " AND <column> = ?" fragment plus params for tenant-scoped queries. */
+    private function scopeWhere(string $column = 'tenant_id'): array
+    {
+        return $this->scopeTenantId === null ? ['', []] : [" AND {$column} = ?", [$this->scopeTenantId]];
+    }
+
+    /** Tenants visible to this generator: all of them, or just the instance's tenant. */
+    private function scopedTenants(string $columns = '*'): array
+    {
+        if ($this->scopeTenantId === null) {
+            return $this->db->all("SELECT {$columns} FROM tenants ORDER BY id");
+        }
+        return $this->db->all("SELECT {$columns} FROM tenants WHERE id = ?", [$this->scopeTenantId]);
     }
 
     /** Write every managed file, then return the list written. */
@@ -133,30 +153,51 @@ final class ConfigGenerator
     public function renderPjsipPort(): string
     {
         $settings = SipPort::settings();
+        $scoped = $this->scopeTenantId !== null;
+        $udpPort = $scoped ? $this->instancePort('udp') : $settings['udp_port'];
+        $tcpPort = $scoped ? $this->instancePort('tcp') : $settings['tcp_port'];
+        $tlsPort = $scoped ? $this->instancePort('tls') : $settings['tls_port'];
+
         $out = ";; Generated SIP transports - do not edit by hand.\n\n";
-        $out .= "[panel-transport-udp]\ntype = transport\nprotocol = udp\nbind = 0.0.0.0:{$settings['udp_port']}\n\n";
-        if ($settings['tcp_enabled']) {
-            $out .= "[panel-transport-tcp]\ntype = transport\nprotocol = tcp\nbind = 0.0.0.0:{$settings['tcp_port']}\n\n";
+        $out .= "[panel-transport-udp]\ntype = transport\nprotocol = udp\nbind = 0.0.0.0:{$udpPort}\n\n";
+        if ($settings['tcp_enabled'] && (!$scoped || $tcpPort > 0)) {
+            $out .= "[panel-transport-tcp]\ntype = transport\nprotocol = tcp\nbind = 0.0.0.0:{$tcpPort}\n\n";
         }
-        if ($settings['tls_enabled']) {
-            $out .= "[panel-transport-tls]\ntype = transport\nprotocol = tls\nbind = 0.0.0.0:{$settings['tls_port']}\n";
+        if ($settings['tls_enabled'] && (!$scoped || $tlsPort > 0)) {
+            $out .= "[panel-transport-tls]\ntype = transport\nprotocol = tls\nbind = 0.0.0.0:{$tlsPort}\n";
             $out .= "cert_file = {$settings['tls_cert']}\npriv_key_file = {$settings['tls_key']}\n";
             $out .= "method = tlsv1_2\nverify_client = no\nverify_server = yes\n";
             $out .= "ca_list_file = /etc/ssl/certs/ca-certificates.crt\nallow_reload = yes\n\n";
         }
-        // Every tenant with its own port needs a matching listener.
-        foreach ($this->tenantTransports() as $protocol => $tenants) {
-            foreach (array_unique(array_values($tenants)) as $port) {
-                $out .= "[panel-transport-{$protocol}-{$port}]\ntype = transport\nprotocol = {$protocol}\nbind = 0.0.0.0:{$port}\n";
-                if ($protocol === 'tls') {
-                    $out .= "cert_file = {$settings['tls_cert']}\npriv_key_file = {$settings['tls_key']}\n";
-                    $out .= "method = tlsv1_2\nverify_client = no\nverify_server = yes\n";
-                    $out .= "ca_list_file = /etc/ssl/certs/ca-certificates.crt\nallow_reload = yes\n";
+        if (!$scoped) {
+            // The shared instance serves every tenant's custom port.
+            foreach ($this->tenantTransports() as $protocol => $tenants) {
+                foreach (array_unique(array_values($tenants)) as $port) {
+                    $out .= "[panel-transport-{$protocol}-{$port}]\ntype = transport\nprotocol = {$protocol}\nbind = 0.0.0.0:{$port}\n";
+                    if ($protocol === 'tls') {
+                        $out .= "cert_file = {$settings['tls_cert']}\npriv_key_file = {$settings['tls_key']}\n";
+                        $out .= "method = tlsv1_2\nverify_client = no\nverify_server = yes\n";
+                        $out .= "ca_list_file = /etc/ssl/certs/ca-certificates.crt\nallow_reload = yes\n";
+                    }
+                    $out .= "\n";
                 }
-                $out .= "\n";
             }
         }
         return $out;
+    }
+
+    /** Port this instance should listen on for a protocol (0 = transport not configured). */
+    private function instancePort(string $protocol): int
+    {
+        if ($this->scopeTenantId === null) {
+            return 0;
+        }
+        $port = $this->tenantTransports()[$protocol][$this->scopeTenantId] ?? null;
+        if ($port !== null) {
+            return $port;
+        }
+        // UDP is mandatory for phones; TCP/TLS only exist when the tenant set a port.
+        return $protocol === 'udp' ? SipPort::forTenant($this->scopeTenantId, 'udp') : 0;
     }
 
     /** @var array<string, array<int,int>>|null protocol => tenant id => custom port */
@@ -192,6 +233,10 @@ final class ConfigGenerator
     /** PJSIP transport name for a tenant: its own listener for that protocol or the global one. */
     private function transportForTenant(int $tenantId, string $protocol = 'udp'): string
     {
+        if ($this->scopeTenantId !== null) {
+            // An isolated instance's base transports already belong to this tenant.
+            return 'panel-transport-' . $protocol;
+        }
         $port = $this->tenantTransports()[$protocol][$tenantId] ?? null;
         return $port === null ? 'panel-transport-' . $protocol : "panel-transport-{$protocol}-{$port}";
     }
@@ -209,7 +254,10 @@ final class ConfigGenerator
         // Each authorized panel operator gets an isolated, listen-only browser
         // endpoint. It cannot originate calls through the tenant dialplan.
         $monitorCredentials = new MonitorCredential();
-        $monitorTenants = $this->db->all('SELECT id, context FROM tenants WHERE enabled = 1 ORDER BY id');
+        $monitorTenants = $this->db->all(
+            'SELECT id, context FROM tenants WHERE enabled = 1' . $this->scopeWhere('id')[0] . ' ORDER BY id',
+            $this->scopeWhere('id')[1]
+        );
         $monitorUsers = $this->db->all('SELECT id, tenant_id, role FROM users WHERE active = 1 ORDER BY id');
         foreach ($monitorTenants as $tenant) {
             foreach ($monitorUsers as $user) {
@@ -228,10 +276,12 @@ final class ConfigGenerator
             }
         }
 
+        [$extScope, $extParams] = $this->scopeWhere('e.tenant_id');
         $extensions = $this->db->all(
-            'SELECT e.*, t.context AS ctx, t.domain AS tenant_domain FROM extensions e
+            "SELECT e.*, t.context AS ctx, t.domain AS tenant_domain FROM extensions e
              JOIN tenants t ON t.id = e.tenant_id
-             WHERE e.enabled = 1 ORDER BY t.id, e.extension'
+             WHERE e.enabled = 1{$extScope} ORDER BY t.id, e.extension",
+            $extParams
         );
 
         foreach ($extensions as $ext) {
@@ -304,9 +354,11 @@ final class ConfigGenerator
         $out  = ";; Generated by Asterisk Panel - do not edit by hand.\n";
         $out .= ";; SIP trunks / gateways.\n\n";
 
+        [$trunkScope, $trunkParams] = $this->scopeWhere('g.tenant_id');
         $trunks = $this->db->all(
-            'SELECT g.*, t.context AS ctx FROM trunks g
-             JOIN tenants t ON t.id = g.tenant_id WHERE g.enabled = 1 ORDER BY g.name'
+            "SELECT g.*, t.context AS ctx FROM trunks g
+             JOIN tenants t ON t.id = g.tenant_id WHERE g.enabled = 1{$trunkScope} ORDER BY g.name",
+            $trunkParams
         );
 
         $hostUseCounts = [];
@@ -435,7 +487,10 @@ final class ConfigGenerator
         // Asterisk's mailbox `tz` option references a key in [zonemessages],
         // not an IANA identifier directly. Generate a stable, safe key for
         // every IANA zone currently used by an enabled mailbox.
-        $zoneRows = $this->db->all('SELECT DISTINCT timezone FROM voicemail WHERE enabled = 1');
+        $zoneRows = $this->db->all(
+            'SELECT DISTINCT timezone FROM voicemail WHERE enabled = 1' . $this->scopeWhere()[0],
+            $this->scopeWhere()[1]
+        );
         $zones = [];
         foreach ($zoneRows as $zoneRow) {
             $zone = \normalize_timezone((string) ($zoneRow['timezone'] ?? ''), 'UTC');
@@ -450,7 +505,7 @@ final class ConfigGenerator
         $out .= "\n";
 
         // Mailboxes grouped by tenant context so multi-tenant stays isolated.
-        $tenants = $this->db->all('SELECT id, context, name FROM tenants ORDER BY id');
+        $tenants = $this->scopedTenants('id, context, name');
 
         foreach ($tenants as $t) {
             $context = $this->contextName((string) $t['context']);
@@ -511,7 +566,7 @@ final class ConfigGenerator
         $out .= $this->announcementHelperContext();
         $out .= $this->dialplanSharedProviderInbound();
 
-        $tenants = $this->db->all('SELECT * FROM tenants ORDER BY id');
+        $tenants = $this->scopedTenants();
 
         foreach ($tenants as $t) {
             $ctx  = $this->contextName((string) $t['context']);
@@ -589,9 +644,11 @@ final class ConfigGenerator
     /** DID fallback for ITSPs that strip PJSIP registration line parameters. */
     private function dialplanSharedProviderInbound(): string
     {
+        [$sharedScope, $sharedParams] = $this->scopeWhere('g.tenant_id');
         $trunks = $this->db->all(
-            'SELECT g.host, g.username, g.tenant_id, t.context AS ctx FROM trunks g
-             JOIN tenants t ON t.id = g.tenant_id WHERE g.enabled = 1 AND t.enabled = 1'
+            "SELECT g.host, g.username, g.tenant_id, t.context AS ctx FROM trunks g
+             JOIN tenants t ON t.id = g.tenant_id WHERE g.enabled = 1 AND t.enabled = 1{$sharedScope}",
+            $sharedParams
         );
         $groups = [];
         foreach ($trunks as $trunk) {
@@ -1068,7 +1125,7 @@ final class ConfigGenerator
     {
         $out  = ";; Generated by Asterisk Panel - do not edit by hand.\n\n";
 
-        $tenants = $this->db->all('SELECT id, context, domain, name FROM tenants ORDER BY id');
+        $tenants = $this->scopedTenants('id, context, domain, name');
 
         foreach ($tenants as $t) {
             $queues = $this->db->all(
@@ -1131,7 +1188,10 @@ final class ConfigGenerator
         $out  = ";; Generated by Asterisk Panel - do not edit by hand.\n";
         $out .= ";; res_parking: one [parkinglot_<id>] section per configured lot.\n\n";
 
-        $lots = $this->db->all('SELECT * FROM parking_lots WHERE enabled = 1 ORDER BY id');
+        $lots = $this->db->all(
+            'SELECT * FROM parking_lots WHERE enabled = 1' . $this->scopeWhere()[0] . ' ORDER BY id',
+            $this->scopeWhere()[1]
+        );
 
         foreach ($lots as $l) {
             $ctx = $this->contextName((string) $this->db->scalar('SELECT context FROM tenants WHERE id = ?', [$l['tenant_id']]));
@@ -1164,7 +1224,9 @@ final class ConfigGenerator
 
         $classes = $this->db->all(
             'SELECT m.*, t.context AS tenant_context FROM moh_classes m
-             JOIN tenants t ON t.id = m.tenant_id ORDER BY m.tenant_id, m.id'
+             JOIN tenants t ON t.id = m.tenant_id WHERE 1 = 1' . $this->scopeWhere('m.tenant_id')[0] . '
+             ORDER BY m.tenant_id, m.id',
+            $this->scopeWhere('m.tenant_id')[1]
         );
 
         foreach ($classes as $c) {
@@ -1200,8 +1262,11 @@ final class ConfigGenerator
         $out  = ";; Generated by Asterisk Panel - do not edit by hand.\n\n";
         $out .= "[general]\n\n";
 
-        $rooms = $this->db->all('SELECT * FROM conferences WHERE enabled = 1 ORDER BY id');
-        $ctxs  = $this->db->all('SELECT id, context FROM tenants');
+        $rooms = $this->db->all(
+            'SELECT * FROM conferences WHERE enabled = 1' . $this->scopeWhere()[0] . ' ORDER BY id',
+            $this->scopeWhere()[1]
+        );
+        $ctxs  = $this->scopedTenants('id, context');
 
         foreach ($ctxs as $ctxRow) {
             $ctx = $this->contextName((string) $ctxRow['context']);

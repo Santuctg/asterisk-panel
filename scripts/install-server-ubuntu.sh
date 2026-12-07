@@ -368,7 +368,7 @@ SupplementaryGroups=asterisk
 Environment=DB_DRIVER=sqlite
 Environment=DB_NAME=${DB_PATH}
 Environment=CDR_CSV_PATH=/var/log/asterisk/cdr-csv/Master.csv
-ExecStart=/usr/bin/php ${INSTALL_DIR}/scripts/import-cdr.php
+ExecStart=${INSTALL_DIR}/scripts/import-cdr-all.sh
 EOF
 cat >/etc/systemd/system/asterisk-panel-cdr.timer <<'EOF'
 [Unit]
