@@ -308,6 +308,12 @@ foreach ($db->all('SELECT id FROM tenants ORDER BY id') as $tenant) {
     }
 }
 
+// Every tenant also carries its built-in Admin and User roles as rows so they
+// appear (and can be edited) on the Roles page.
+foreach ($db->all('SELECT id FROM tenants ORDER BY id') as $tenant) {
+    \App\Services\TenantRoles::ensure($db, (int) $tenant['id']);
+}
+
 // Route-specific dialplan contexts (for example default-outbound-1) still
 // belong to the tenant whose base context is "default". Backfill previously
 // imported CDRs so tenant users can see calls and their recordings.

@@ -117,6 +117,8 @@ if ($existingTenant) {
     echo "      Created tenant \"{$tenantName}\" (context {$tenantCtx})\n";
 }
 
+\App\Services\TenantRoles::ensure($db, (int) $tenantId);
+
 // Seed a sensible default MOH class.
 if (!$db->scalar('SELECT COUNT(*) FROM moh_classes WHERE tenant_id = ? AND name = ?', [$tenantId, 'default'])) {
     $db->insert('moh_classes', [
