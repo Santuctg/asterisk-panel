@@ -47,16 +47,22 @@ final class ConfigGenerator
     /** " AND <column> = ?" fragment plus params for tenant-scoped queries. */
     private function scopeWhere(string $column = 'tenant_id'): array
     {
-        return $this->scopeTenantId === null ? ['', []] : [" AND {$column} = ?", [$this->scopeTenantId]];
+        if ($this->scopeTenantId !== null) {
+            return [" AND {$column} = ?", [$this->scopeTenantId]];
+        }
+        // The shared instance must stop serving tenants that moved to their own.
+        return [" AND {$column} NOT IN (SELECT tenant_id FROM asterisk_instances WHERE enabled = 1 AND tenant_id IS NOT NULL)", []];
     }
 
     /** Tenants visible to this generator: all of them, or just the instance's tenant. */
     private function scopedTenants(string $columns = '*'): array
     {
-        if ($this->scopeTenantId === null) {
-            return $this->db->all("SELECT {$columns} FROM tenants ORDER BY id");
+        if ($this->scopeTenantId !== null) {
+            return $this->db->all("SELECT {$columns} FROM tenants WHERE id = ?", [$this->scopeTenantId]);
         }
-        return $this->db->all("SELECT {$columns} FROM tenants WHERE id = ?", [$this->scopeTenantId]);
+        return $this->db->all("SELECT {$columns} FROM tenants
+            WHERE id NOT IN (SELECT tenant_id FROM asterisk_instances WHERE enabled = 1 AND tenant_id IS NOT NULL)
+            ORDER BY id");
     }
 
     /** Write every managed file, then return the list written. */
@@ -215,7 +221,10 @@ final class ConfigGenerator
         $enabled = ['udp' => true, 'tcp' => $settings['tcp_enabled'], 'tls' => $settings['tls_enabled']];
         $columns = ['udp' => 'sip_port', 'tcp' => 'sip_tcp_port', 'tls' => 'sip_tls_port'];
         try {
-            foreach ($this->db->all('SELECT id, sip_port, sip_tcp_port, sip_tls_port FROM tenants WHERE enabled = 1') as $row) {
+            foreach ($this->db->all('SELECT id, sip_port, sip_tcp_port, sip_tls_port FROM tenants WHERE enabled = 1'
+                . ($this->scopeTenantId === null
+                    ? ' AND id NOT IN (SELECT tenant_id FROM asterisk_instances WHERE enabled = 1 AND tenant_id IS NOT NULL)'
+                    : '')) as $row) {
                 foreach ($columns as $protocol => $column) {
                     $port = (int) ($row[$column] ?? 0);
                     if ($port <= 0 || !$enabled[$protocol] || $port === $global[$protocol] || !SipPort::valid((string) $port)) {

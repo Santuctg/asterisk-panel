@@ -48,7 +48,7 @@ $check(str_contains($ports, 'bind = 0.0.0.0:5070') && !str_contains($ports, 'bin
 
 $shared = new App\Services\Asterisk\ConfigGenerator();
 $sharedEndpoints = $shared->renderPjsipEndpoints();
-$check(str_contains($sharedEndpoints, 'secret-alpha') && str_contains($sharedEndpoints, 'secret-bravo'),
-    'the shared generator keeps every tenant');
+$check(!str_contains($sharedEndpoints, 'secret-alpha') && str_contains($sharedEndpoints, 'secret-bravo'),
+    'the shared generator drops tenants that have their own instance');
 
 echo "Tenant config isolation smoke checks passed.\n";
