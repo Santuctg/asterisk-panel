@@ -3,18 +3,27 @@ set -Eeuo pipefail
 umask 077
 
 MODE="${1:-}"
-CERT_BASE="${CERT_BASE:-/etc/letsencrypt/live}"
+CERT_BASE="${CERT_BASE:-/etc/letsencrypt}"
 
 inspect_cert() {
     local domain cert
     domain="$(printf '%s' "$1" | tr '[:upper:]' '[:lower:]')"
+    [[ "$domain" != *$'\n'* && "$domain" != *$'\r'* ]] || { echo "Invalid certificate domain." >&2; exit 2; }
     [[ "$domain" =~ ^([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}$ ]] || { echo "Invalid certificate domain." >&2; exit 2; }
-    cert="${CERT_BASE%/}/${domain}/cert.pem"
-    [[ -f "$cert" && ! -L "$cert" ]] || { echo "No installed certificate for ${domain}." >&2; exit 3; }
-    python3 - "$cert" "$domain" <<'PY'
-import datetime, json, re, subprocess, sys
+    cert="${CERT_BASE%/}/live/${domain}/cert.pem"
+    [[ -e "$cert" ]] || { echo "No installed certificate for ${domain}." >&2; exit 3; }
+    python3 - "$cert" "$domain" "$CERT_BASE" <<'PY'
+import datetime, json, os, re, subprocess, sys
 
-cert, domain = sys.argv[1], sys.argv[2]
+cert, domain, base = sys.argv[1], sys.argv[2], sys.argv[3]
+# Certbot's live/ entries are symlinks into archive/; resolve them but never
+# leave the Let's Encrypt tree.
+real = os.path.realpath(cert)
+root = os.path.realpath(base)
+if os.path.commonpath([real, root]) != root or not os.path.isfile(real):
+    print(f"No installed certificate for {domain}.", file=sys.stderr)
+    sys.exit(3)
+cert = real
 
 def openssl(*args):
     return subprocess.check_output(["openssl", "x509", "-in", cert, "-noout", *args], text=True)
