@@ -62,6 +62,7 @@ $user = $auth->user();
                 ['label' => 'Status',      'href' => '/system/status',   'ability' => 'system_status.view'],
                 ['label' => 'Settings',    'href' => '/system/settings', 'ability' => 'system_settings.view'],
                 ['label' => 'SSL / HTTPS', 'href' => '/system/ssl',      'ability' => 'tenant.manage'],
+                ['label' => 'Backup',      'href' => '/system/backup',   'ability' => 'tenant.manage'],
                 ['label' => 'Audit Log',   'href' => '/system/audit',    'ability' => 'audit.view'],
             ],
         ],

@@ -96,6 +96,10 @@ final class RoleController extends BaseController
     {
         $row = $this->findScoped((int) $request->params['id']);
         if (!$row) { return Response::redirect('/roles'); }
+        if (in_array($row['slug'], ['admin', 'user'], true)) {
+            Flash::error('Built-in roles cannot be deleted.');
+            return Response::redirect('/roles');
+        }
         $assigned = (int) $this->db()->scalar(
             'SELECT COUNT(*) FROM users WHERE tenant_id = ? AND role = ?', [(int) $row['tenant_id'], $row['slug']]
         );

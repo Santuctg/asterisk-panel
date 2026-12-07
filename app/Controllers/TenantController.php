@@ -77,6 +77,7 @@ final class TenantController extends BaseController
             'shuffle' => 0,
             'created_at' => date('Y-m-d H:i:s'),
         ]);
+        \App\Services\TenantRoles::ensure($this->db(), (int) $id);
 
         $this->clearOld();
         $this->audit('tenant.create', 'tenant', $id, ['name' => $data['name'], 'context' => $context]);

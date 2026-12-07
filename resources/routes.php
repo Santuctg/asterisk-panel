@@ -19,7 +19,7 @@ use App\Controllers\{
     RouteController, MusicOnHoldController, AnnouncementController, CallCenterController,
     ConferenceController, CdrController, TenantController, UserController, RoleController, GlobalAdminController, Fail2banController,
     SystemController, SslController, ProvisionController, LiveListenController, WebPhoneController, TenantSslController, TenantSecurityController,
-    ContactController, BrandingController, SearchController
+    ContactController, BrandingController, SearchController, BackupController
 };
 use App\Core\Auth;
 use App\Core\Csrf;
@@ -220,6 +220,14 @@ $router->post('/system/ssl/register', [SslController::class, 'register'], [Auth:
 $router->post('/system/ssl/verify', [SslController::class, 'verify'], [Auth::require('tenant.manage'), Csrf::middleware(...)]);
 $router->post('/system/ssl/issue', [SslController::class, 'issue'], [Auth::require('tenant.manage'), Csrf::middleware(...)]);
 $router->post('/system/ssl/reset', [SslController::class, 'reset'], [Auth::require('tenant.manage'), Csrf::middleware(...)]);
+
+// Backup / restore (global; only roles with tenant.manage reach it).
+$router->get('/system/backup', [BackupController::class, 'index'], [Auth::require('tenant.manage')]);
+$router->post('/system/backup', [BackupController::class, 'create'], [Auth::require('tenant.manage'), Csrf::middleware(...)]);
+$router->get('/system/backup/download', [BackupController::class, 'download'], [Auth::require('tenant.manage')]);
+$router->post('/system/backup/upload', [BackupController::class, 'upload'], [Auth::require('tenant.manage'), Csrf::middleware(...)]);
+$router->post('/system/backup/restore', [BackupController::class, 'restore'], [Auth::require('tenant.manage'), Csrf::middleware(...)]);
+$router->post('/system/backup/delete', [BackupController::class, 'delete'], [Auth::require('tenant.manage'), Csrf::middleware(...)]);
 
 // Profile (any logged-in user)
 $router->get('/profile', [AuthController::class, 'profile'], $auth);

@@ -566,6 +566,17 @@
         }
     });
 
+    // ---- Permission group "select all" toggles ------------------------------
+    document.addEventListener('change', function (event) {
+        var toggle = event.target.closest ? event.target.closest('[data-select-all]') : null;
+        if (!toggle) return;
+        var group = toggle.closest('.permission-group');
+        if (!group) return;
+        group.querySelectorAll('input[type="checkbox"][name="permissions[]"]').forEach(function (box) {
+            box.checked = toggle.checked;
+        });
+    });
+
     // ---- Theme toggle (persisted) -------------------------------------------
     var themeBtn = document.getElementById('themeToggle');
     var saved = null;
