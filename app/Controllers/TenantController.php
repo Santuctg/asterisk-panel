@@ -69,13 +69,13 @@ final class TenantController extends BaseController
             return Response::redirect('/tenants');
         }
 
-        $sipPort = trim($request->str('sip_port'));
-        if ($sipPort !== '' && !SipPort::valid($sipPort)) {
+        $sipPorts = $this->sipPorts($request);
+        if ($sipPorts === null) {
             $this->stashOld($request);
-            Flash::error('SIP port must be between 1024 and 65535 and outside the RTP range 10000-20000.');
+            Flash::error('SIP ports must be between 1024 and 65535 and outside the RTP range 10000-20000.');
             return Response::redirect('/tenants');
         }
-        $data['sip_port'] = $sipPort === '' ? null : (int) $sipPort;
+        $data = array_merge($data, $sipPorts);
 
         $id = $this->db()->insert('tenants', $data);
         $this->db()->insert('moh_classes', [
@@ -128,12 +128,12 @@ final class TenantController extends BaseController
 
         // The context is immutable after creation — renaming it would orphan
         // every dialplan reference. Show it read-only in the form.
-        $sipPort = trim($request->str('sip_port'));
-        if ($sipPort !== '' && !SipPort::valid($sipPort)) {
-            Flash::error('SIP port must be between 1024 and 65535 and outside the RTP range 10000-20000.');
+        $sipPorts = $this->sipPorts($request);
+        if ($sipPorts === null) {
+            Flash::error('SIP ports must be between 1024 and 65535 and outside the RTP range 10000-20000.');
             return Response::redirect('/tenants');
         }
-        $data['sip_port'] = $sipPort === '' ? null : (int) $sipPort;
+        $data = array_merge($data, $sipPorts);
         $this->db()->update('tenants', (int) $row['id'], $data);
 
         $this->audit('tenant.update', 'tenant', (int) $row['id']);
@@ -164,6 +164,20 @@ final class TenantController extends BaseController
 
         Flash::success('Tenant deleted.');
         return Response::redirect('/tenants');
+    }
+
+    /** @return array<string,int|null>|null Validated per-tenant SIP ports, or null when one is invalid. */
+    private function sipPorts(Request $request): ?array
+    {
+        $ports = [];
+        foreach (['sip_port', 'sip_tcp_port', 'sip_tls_port'] as $field) {
+            $value = trim($request->str($field));
+            if ($value !== '' && !SipPort::valid($value)) {
+                return null;
+            }
+            $ports[$field] = $value === '' ? null : (int) $value;
+        }
+        return $ports;
     }
 
     /** Derive a unique, lowercase Asterisk context from a business name. */

@@ -51,8 +51,10 @@ if ($hasTimeConditions && $hasTimeConditionLink) {
 }
 if ($driver === 'sqlite') {
     $tenantColumns = array_column($db->all('PRAGMA table_info(tenants)'), 'name');
-    if (!in_array('sip_port', $tenantColumns, true)) {
-        $pdo->exec('ALTER TABLE tenants ADD COLUMN sip_port INTEGER');
+    foreach (['sip_port', 'sip_tcp_port', 'sip_tls_port'] as $tenantColumn) {
+        if (!in_array($tenantColumn, $tenantColumns, true)) {
+            $pdo->exec("ALTER TABLE tenants ADD COLUMN {$tenantColumn} INTEGER");
+        }
     }
     $auditColumns = array_column($db->all('PRAGMA table_info(audit_log)'), 'name');
     if (!in_array('tenant_id', $auditColumns, true)) {
@@ -161,12 +163,14 @@ if ($driver === 'sqlite') {
         $pdo->exec('ALTER TABLE announcements ADD COLUMN original_filename VARCHAR(255)');
     }
 } else {
-    $hasTenantSipPort = (int) $db->scalar(
-        'SELECT COUNT(*) FROM information_schema.COLUMNS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = ? AND COLUMN_NAME = ?',
-        ['tenants', 'sip_port']
-    );
-    if (!$hasTenantSipPort) {
-        $pdo->exec('ALTER TABLE tenants ADD COLUMN sip_port INT NULL');
+    foreach (['sip_port' => 'INT NULL', 'sip_tcp_port' => 'INT NULL', 'sip_tls_port' => 'INT NULL'] as $tenantColumn => $definition) {
+        $hasColumn = (int) $db->scalar(
+            'SELECT COUNT(*) FROM information_schema.COLUMNS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = ? AND COLUMN_NAME = ?',
+            ['tenants', $tenantColumn]
+        );
+        if (!$hasColumn) {
+            $pdo->exec("ALTER TABLE tenants ADD COLUMN {$tenantColumn} {$definition}");
+        }
     }
     $hasAuditTenant = (int) $db->scalar(
         'SELECT COUNT(*) FROM information_schema.COLUMNS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = ? AND COLUMN_NAME = ?',

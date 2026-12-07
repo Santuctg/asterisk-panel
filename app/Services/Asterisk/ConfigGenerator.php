@@ -135,10 +135,6 @@ final class ConfigGenerator
         $settings = SipPort::settings();
         $out = ";; Generated SIP transports - do not edit by hand.\n\n";
         $out .= "[panel-transport-udp]\ntype = transport\nprotocol = udp\nbind = 0.0.0.0:{$settings['udp_port']}\n\n";
-        // Every tenant with its own UDP port needs a matching listener.
-        foreach (array_unique(array_values($this->tenantSipPorts())) as $port) {
-            $out .= "[panel-transport-udp-{$port}]\ntype = transport\nprotocol = udp\nbind = 0.0.0.0:{$port}\n\n";
-        }
         if ($settings['tcp_enabled']) {
             $out .= "[panel-transport-tcp]\ntype = transport\nprotocol = tcp\nbind = 0.0.0.0:{$settings['tcp_port']}\n\n";
         }
@@ -148,41 +144,56 @@ final class ConfigGenerator
             $out .= "method = tlsv1_2\nverify_client = no\nverify_server = yes\n";
             $out .= "ca_list_file = /etc/ssl/certs/ca-certificates.crt\nallow_reload = yes\n\n";
         }
+        // Every tenant with its own port needs a matching listener.
+        foreach ($this->tenantTransports() as $protocol => $tenants) {
+            foreach (array_unique(array_values($tenants)) as $port) {
+                $out .= "[panel-transport-{$protocol}-{$port}]\ntype = transport\nprotocol = {$protocol}\nbind = 0.0.0.0:{$port}\n";
+                if ($protocol === 'tls') {
+                    $out .= "cert_file = {$settings['tls_cert']}\npriv_key_file = {$settings['tls_key']}\n";
+                    $out .= "method = tlsv1_2\nverify_client = no\nverify_server = yes\n";
+                    $out .= "ca_list_file = /etc/ssl/certs/ca-certificates.crt\nallow_reload = yes\n";
+                }
+                $out .= "\n";
+            }
+        }
         return $out;
     }
 
-    /** @var array<int,int>|null tenant id => custom UDP port */
-    private ?array $tenantSipPorts = null;
+    /** @var array<string, array<int,int>>|null protocol => tenant id => custom port */
+    private ?array $tenantTransports = null;
 
-    /** @return array<int,int> tenant id => custom UDP port (valid, differs from the global port) */
-    private function tenantSipPorts(): array
+    /** @return array<string, array<int,int>> protocol => tenant id => port (valid, differs from the global one) */
+    private function tenantTransports(): array
     {
-        if ($this->tenantSipPorts !== null) {
-            return $this->tenantSipPorts;
+        if ($this->tenantTransports !== null) {
+            return $this->tenantTransports;
         }
-        $this->tenantSipPorts = [];
+        $this->tenantTransports = [];
+        $settings = SipPort::settings();
+        $global = ['udp' => $settings['udp_port'], 'tcp' => $settings['tcp_port'], 'tls' => $settings['tls_port']];
+        $enabled = ['udp' => true, 'tcp' => $settings['tcp_enabled'], 'tls' => $settings['tls_enabled']];
+        $columns = ['udp' => 'sip_port', 'tcp' => 'sip_tcp_port', 'tls' => 'sip_tls_port'];
         try {
-            $global = SipPort::configured();
-            foreach ($this->db->all('SELECT id, sip_port FROM tenants WHERE enabled = 1 AND sip_port IS NOT NULL') as $row) {
-                $port = (int) $row['sip_port'];
-                if ($port !== $global && SipPort::valid((string) $port)) {
-                    $this->tenantSipPorts[(int) $row['id']] = $port;
+            foreach ($this->db->all('SELECT id, sip_port, sip_tcp_port, sip_tls_port FROM tenants WHERE enabled = 1') as $row) {
+                foreach ($columns as $protocol => $column) {
+                    $port = (int) ($row[$column] ?? 0);
+                    if ($port <= 0 || !$enabled[$protocol] || $port === $global[$protocol] || !SipPort::valid((string) $port)) {
+                        continue;
+                    }
+                    $this->tenantTransports[$protocol][(int) $row['id']] = $port;
                 }
             }
         } catch (\Throwable) {
-            // Older schema without the column: keep the shared transport.
+            // Older schema without the port columns: keep the shared transports.
         }
-        return $this->tenantSipPorts;
+        return $this->tenantTransports;
     }
 
-    /** PJSIP transport name for a tenant: its own UDP listener or the global one. */
+    /** PJSIP transport name for a tenant: its own listener for that protocol or the global one. */
     private function transportForTenant(int $tenantId, string $protocol = 'udp'): string
     {
-        if ($protocol !== 'udp') {
-            return 'panel-transport-' . $protocol;
-        }
-        $port = $this->tenantSipPorts()[$tenantId] ?? null;
-        return $port === null ? 'panel-transport-udp' : 'panel-transport-udp-' . $port;
+        $port = $this->tenantTransports()[$protocol][$tenantId] ?? null;
+        return $port === null ? 'panel-transport-' . $protocol : "panel-transport-{$protocol}-{$port}";
     }
 
     public function renderPjsipEndpoints(): string

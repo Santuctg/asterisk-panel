@@ -33,12 +33,17 @@ final class SipPort
         return self::valid($port) ? (int) $port : self::DEFAULT;
     }
 
-    /** The UDP port a tenant's phones and trunks use (falls back to the global one). */
-    public static function forTenant(?int $tenantId): int
+    /** The port a tenant's phones and trunks use for a protocol (falls back to the global one). */
+    public static function forTenant(?int $tenantId, string $protocol = 'udp'): int
     {
         if ($tenantId !== null && $tenantId > 0) {
+            $column = match ($protocol) {
+                'tcp' => 'sip_tcp_port',
+                'tls' => 'sip_tls_port',
+                default => 'sip_port',
+            };
             try {
-                $value = App::getInstance()->db()->scalar('SELECT sip_port FROM tenants WHERE id = ?', [$tenantId]);
+                $value = App::getInstance()->db()->scalar("SELECT {$column} FROM tenants WHERE id = ?", [$tenantId]);
                 $port = (string) ($value ?? '');
                 if ($port !== '' && self::valid($port)) {
                     return (int) $port;
@@ -47,7 +52,12 @@ final class SipPort
                 // Older schema without the column: use the global port.
             }
         }
-        return self::configured();
+        $settings = self::settings();
+        return match ($protocol) {
+            'tcp' => $settings['tcp_port'],
+            'tls' => $settings['tls_port'],
+            default => self::configured(),
+        };
     }
 
     public static function settings(): array
