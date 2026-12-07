@@ -8,6 +8,7 @@ use App\Core\Flash;
 use App\Core\Request;
 use App\Core\Response;
 use App\Core\Validator;
+use App\Services\Asterisk\SipPort;
 use App\Support\Str;
 
 /**
@@ -68,6 +69,14 @@ final class TenantController extends BaseController
             return Response::redirect('/tenants');
         }
 
+        $sipPort = trim($request->str('sip_port'));
+        if ($sipPort !== '' && !SipPort::valid($sipPort)) {
+            $this->stashOld($request);
+            Flash::error('SIP port must be between 1024 and 65535 and outside the RTP range 10000-20000.');
+            return Response::redirect('/tenants');
+        }
+        $data['sip_port'] = $sipPort === '' ? null : (int) $sipPort;
+
         $id = $this->db()->insert('tenants', $data);
         $this->db()->insert('moh_classes', [
             'tenant_id' => $id,
@@ -119,6 +128,12 @@ final class TenantController extends BaseController
 
         // The context is immutable after creation — renaming it would orphan
         // every dialplan reference. Show it read-only in the form.
+        $sipPort = trim($request->str('sip_port'));
+        if ($sipPort !== '' && !SipPort::valid($sipPort)) {
+            Flash::error('SIP port must be between 1024 and 65535 and outside the RTP range 10000-20000.');
+            return Response::redirect('/tenants');
+        }
+        $data['sip_port'] = $sipPort === '' ? null : (int) $sipPort;
         $this->db()->update('tenants', (int) $row['id'], $data);
 
         $this->audit('tenant.update', 'tenant', (int) $row['id']);

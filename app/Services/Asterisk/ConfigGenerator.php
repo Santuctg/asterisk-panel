@@ -135,6 +135,10 @@ final class ConfigGenerator
         $settings = SipPort::settings();
         $out = ";; Generated SIP transports - do not edit by hand.\n\n";
         $out .= "[panel-transport-udp]\ntype = transport\nprotocol = udp\nbind = 0.0.0.0:{$settings['udp_port']}\n\n";
+        // Every tenant with its own UDP port needs a matching listener.
+        foreach (array_unique(array_values($this->tenantSipPorts())) as $port) {
+            $out .= "[panel-transport-udp-{$port}]\ntype = transport\nprotocol = udp\nbind = 0.0.0.0:{$port}\n\n";
+        }
         if ($settings['tcp_enabled']) {
             $out .= "[panel-transport-tcp]\ntype = transport\nprotocol = tcp\nbind = 0.0.0.0:{$settings['tcp_port']}\n\n";
         }
@@ -145,6 +149,40 @@ final class ConfigGenerator
             $out .= "ca_list_file = /etc/ssl/certs/ca-certificates.crt\nallow_reload = yes\n\n";
         }
         return $out;
+    }
+
+    /** @var array<int,int>|null tenant id => custom UDP port */
+    private ?array $tenantSipPorts = null;
+
+    /** @return array<int,int> tenant id => custom UDP port (valid, differs from the global port) */
+    private function tenantSipPorts(): array
+    {
+        if ($this->tenantSipPorts !== null) {
+            return $this->tenantSipPorts;
+        }
+        $this->tenantSipPorts = [];
+        try {
+            $global = SipPort::configured();
+            foreach ($this->db->all('SELECT id, sip_port FROM tenants WHERE enabled = 1 AND sip_port IS NOT NULL') as $row) {
+                $port = (int) $row['sip_port'];
+                if ($port !== $global && SipPort::valid((string) $port)) {
+                    $this->tenantSipPorts[(int) $row['id']] = $port;
+                }
+            }
+        } catch (\Throwable) {
+            // Older schema without the column: keep the shared transport.
+        }
+        return $this->tenantSipPorts;
+    }
+
+    /** PJSIP transport name for a tenant: its own UDP listener or the global one. */
+    private function transportForTenant(int $tenantId, string $protocol = 'udp'): string
+    {
+        if ($protocol !== 'udp') {
+            return 'panel-transport-' . $protocol;
+        }
+        $port = $this->tenantSipPorts()[$tenantId] ?? null;
+        return $port === null ? 'panel-transport-udp' : 'panel-transport-udp-' . $port;
     }
 
     public function renderPjsipEndpoints(): string
@@ -195,6 +233,10 @@ final class ConfigGenerator
             $out .= "; ---- {$extension} ({$this->esc((string) $ext['name'])}) context={$ctx} ----\n";
             $out .= "[{$name}](endpoint_basic)\n";
             $out .= "context = {$ctx}\n";
+            $tenantTransport = $this->transportForTenant((int) $ext['tenant_id']);
+            if ($tenantTransport !== 'panel-transport-udp') {
+                $out .= "transport = {$tenantTransport}\n";
+            }
             $out .= "auth = {$name}\n";
             $out .= "aors = {$name}\n";
             $out .= "identify_by = username,auth_username\n";
@@ -269,6 +311,7 @@ final class ConfigGenerator
             $host = $this->sipValue((string) $t['host']);
             $username = $this->sipValue((string) $t['username']);
             $transport = in_array((string) ($t['transport'] ?? 'udp'), ['udp', 'tcp', 'tls'], true) ? (string) $t['transport'] : 'udp';
+            $transportName = $this->transportForTenant((int) $t['tenant_id'], $transport);
             $out .= "; ---- {$trunkName} ({$host}) ----\n";
 
             // Registration (outbound auth) block.
@@ -276,7 +319,7 @@ final class ConfigGenerator
             $out .= "outbound_auth = trunk-{$t['id']}-auth\n";
             $out .= "client_uri = sip:{$username}@{$host}\n";
             $out .= "server_uri = sip:{$host}\n";
-            $out .= "transport = panel-transport-{$transport}\n";
+            $out .= "transport = {$transportName}\n";
             if ($username !== '') {
                 // Registrars that strip the opaque line parameter still route
                 // calls to this Contact user, giving the shared DID dispatcher
@@ -310,7 +353,7 @@ final class ConfigGenerator
 
             // The endpoint itself.
             $out .= "[trunk-{$t['id']}](trunk-basic)\n";
-            $out .= "transport = panel-transport-{$transport}\n";
+            $out .= "transport = {$transportName}\n";
             $fromDomain = $this->sipValue((string) ($t['from_domain'] ?: $host));
             $out .= "from_domain = {$fromDomain}\n";
             $out .= "context = {$this->contextName((string) $t['ctx'])}-inbound\n";

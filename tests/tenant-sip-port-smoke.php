@@ -1,0 +1,61 @@
+<?php
+declare(strict_types=1);
+define('BASE_PATH', dirname(__DIR__));
+define('PUBLIC_PATH', BASE_PATH . '/public');
+putenv('DB_DRIVER=sqlite'); putenv('DB_NAME=:memory:');
+putenv('APP_URL=https://pbx.example.test');
+require BASE_PATH . '/app/bootstrap.php';
+$app = App\Core\App::getInstance(); $app->boot(); $db = $app->db();
+foreach (require BASE_PATH . '/resources/config/schema.php' as $sql) { $db->exec($sql); }
+
+$check = static function (bool $ok, string $label): void {
+    if (!$ok) { throw new RuntimeException('FAIL: ' . $label); }
+    echo 'PASS: ' . $label . PHP_EOL;
+};
+
+$check(App\Services\Asterisk\SipPort::valid('5070'), 'a normal SIP port is valid');
+$check(!App\Services\Asterisk\SipPort::valid('80')
+    && !App\Services\Asterisk\SipPort::valid('15000')
+    && !App\Services\Asterisk\SipPort::valid('abc'),
+    'privileged, RTP-range and non-numeric ports are rejected');
+
+$a = $db->insert('tenants', ['name' => 'A', 'context' => 'tenant_a', 'domain' => 'a.example.test', 'sip_port' => 5070, 'enabled' => 1]);
+$b = $db->insert('tenants', ['name' => 'B', 'context' => 'tenant_b', 'domain' => 'b.example.test', 'enabled' => 1]);
+$extA = $db->insert('extensions', ['tenant_id' => $a, 'extension' => '1001', 'name' => 'A1', 'secret' => 's1', 'enabled' => 1]);
+$db->insert('extensions', ['tenant_id' => $b, 'extension' => '1001', 'name' => 'B1', 'secret' => 's2', 'enabled' => 1]);
+$db->insert('trunks', ['tenant_id' => $a, 'name' => 'A udp', 'host' => 'sip.a.test', 'username' => 'ua', 'secret' => 'ta', 'transport' => 'udp', 'enabled' => 1]);
+$db->insert('trunks', ['tenant_id' => $a, 'name' => 'A tls', 'host' => 'sip.a.test', 'username' => 'ua', 'secret' => 'ta', 'transport' => 'tls', 'enabled' => 1]);
+
+$gen = new App\Services\Asterisk\ConfigGenerator();
+$ports = $gen->renderPjsipPort();
+$check(str_contains($ports, "[panel-transport-udp]\ntype = transport\nprotocol = udp\nbind = 0.0.0.0:5060")
+    && str_contains($ports, "[panel-transport-udp-5070]\ntype = transport\nprotocol = udp\nbind = 0.0.0.0:5070"),
+    'a tenant SIP port gets its own UDP transport next to the global one');
+
+$endpoints = $gen->renderPjsipEndpoints();
+$check(str_contains($endpoints, "[1001@a.example.test](endpoint_basic)\ncontext = tenant_a\ntransport = panel-transport-udp-5070"),
+    'tenant extensions bind to their tenant transport');
+$startB = strpos($endpoints, '[1001@b.example.test](endpoint_basic)');
+$blockB = $startB === false ? '' : substr($endpoints, $startB, (int) strpos($endpoints, '[', $startB + 1) - $startB);
+$check($blockB !== '' && !str_contains($blockB, 'panel-transport-udp-5070'),
+    'tenants without a port keep the global transport');
+
+$trunks = $gen->renderPjsipTrunks();
+$check(str_contains($trunks, 'transport = panel-transport-udp-5070')
+    && str_contains($trunks, 'transport = panel-transport-tls'),
+    'tenant UDP trunks use the tenant port while TLS trunks keep the TLS transport');
+
+$device = ['tenant_id' => $a, 'mac' => '001565aabbcc', 'vendor' => 'generic', 'model' => '', 'extension_id' => $extA, 'description' => 'Desk'];
+$body = (new App\Services\ProvisioningService())->render($device)['body'];
+$check(str_contains($body, 'sip_port=5070'), 'provisioning hands the tenant SIP port to the phone');
+
+$schema = file_get_contents(BASE_PATH . '/resources/config/schema.php');
+$check(str_contains($schema, 'sip_port'), 'tenant schema carries sip_port');
+$migrate = file_get_contents(BASE_PATH . '/scripts/migrate.php');
+$check(str_contains($migrate, 'sip_port'), 'migration adds the sip_port column');
+$view = file_get_contents(BASE_PATH . '/themes/default/views/tenants/index.php');
+$check(str_contains($view, "field_text('sip_port'"), 'tenant form exposes the SIP port');
+$controller = file_get_contents(BASE_PATH . '/app/Controllers/TenantController.php');
+$check(str_contains($controller, 'sip_port'), 'tenant controller persists the SIP port');
+
+echo "Tenant SIP port smoke checks passed.\n";
