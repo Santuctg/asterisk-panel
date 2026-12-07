@@ -60,6 +60,12 @@ $check(str_contains($unit, 'ExecStart=/usr/sbin/asterisk -f -U asterisk -G aster
 $check(!str_contains($unit, 'User=asterisk'),
     'the unit lets Asterisk drop privileges itself instead of forcing User=');
 
+$dirs = $p->requiredDirectories();
+$check(($dirs[0][0] ?? '') === '/etc/asterisk/tenants' && ($dirs[0][1] ?? 0) === 0755 && ($dirs[0][2] ?? '') === 'root',
+    'the instance parent directory stays traversable by Asterisk');
+$check(in_array(['/etc/asterisk/tenants/acme/asterisk_panel', 02775, 'www-data', 'asterisk'], $dirs, true),
+    'the managed config directory stays web-writable');
+
 $script = file_get_contents(BASE_PATH . '/scripts/install-asterisk-instance.php');
 $check(str_contains($script, 'systemctl') && str_contains($script, 'ufw'),
     'the installer starts the instance and opens its firewall ports');

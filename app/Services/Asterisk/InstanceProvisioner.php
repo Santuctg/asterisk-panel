@@ -193,20 +193,29 @@ WantedBy=multi-user.target
 UNIT . "\n";
     }
 
-    /** @return list<string> written files (root only) */
-    public function provision(): array
+    /** @return list<array{0: string, 1: int, 2: string, 3: string}> dir, mode, owner, group */
+    public function requiredDirectories(): array
     {
-        if (!function_exists('posix_geteuid') || posix_geteuid() !== 0) {
-            throw new \RuntimeException('Instance provisioning must run as root.');
-        }
-        foreach ([
+        return [
+            // mkdir -p creates the parent as root:root 0750, which locks the
+            // Asterisk user out of the instance directories below it.
+            [dirname($this->rootDir()), 0755, 'root', 'root'],
             [$this->rootDir(), 0750, 'root', 'asterisk'],
             [$this->configDir(), 02775, 'www-data', 'asterisk'],
             [$this->spoolDir(), 02770, 'asterisk', 'asterisk'],
             [$this->libraryDir(), 0750, 'asterisk', 'asterisk'],
             [$this->logDir(), 0750, 'asterisk', 'asterisk'],
             [$this->runDir(), 0750, 'asterisk', 'asterisk'],
-        ] as [$dir, $mode, $owner, $group]) {
+        ];
+    }
+
+    /** @return list<string> written files (root only) */
+    public function provision(): array
+    {
+        if (!function_exists('posix_geteuid') || posix_geteuid() !== 0) {
+            throw new \RuntimeException('Instance provisioning must run as root.');
+        }
+        foreach ($this->requiredDirectories() as [$dir, $mode, $owner, $group]) {
             if (!is_dir($dir) && !mkdir($dir, $mode, true) && !is_dir($dir)) {
                 throw new \RuntimeException('Unable to create ' . $dir);
             }

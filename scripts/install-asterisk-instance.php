@@ -80,8 +80,13 @@ echo "generated panel configuration in {$instance->configDir()}\n";
 
 run(['systemctl', 'daemon-reload']);
 if ($start) {
-    run(['systemctl', 'reset-failed', $provisioner->serviceName()]);
-    run(['systemctl', 'enable', '--now', $provisioner->serviceName()]);
+    // Never abort the run just because the unit was not loaded yet.
+    @shell_exec('systemctl reset-failed ' . escapeshellarg($provisioner->serviceName()) . ' 2>/dev/null');
+    try {
+        run(['systemctl', 'enable', '--now', $provisioner->serviceName()]);
+    } catch (Throwable $e) {
+        fwrite(STDERR, $e->getMessage() . "\n");
+    }
     // Starting is not the same as staying up: surface the journal instead of
     // reporting success for a crash-looping instance.
     $active = trim((string) shell_exec('systemctl is-active ' . escapeshellarg($provisioner->serviceName()) . ' 2>/dev/null'));
