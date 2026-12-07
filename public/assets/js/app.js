@@ -296,9 +296,12 @@
         syncTransport();
 
         // Disabled controls are not submitted by browsers. Re-enable the port
-        // at submit time so switching a transport Off preserves its port.
+        // at submit time so switching a transport Off preserves its port -
+        // except where the form wants Off to clear it (data-transport-clear).
         var form = toggle.closest('form');
-        if (form) form.addEventListener('submit', function () { target.disabled = false; });
+        if (form) form.addEventListener('submit', function () {
+            if (toggle.getAttribute('data-transport-clear') !== '1') target.disabled = false;
+        });
     });
 
     // ---- Form instructions as accessible info tooltips ---------------------

@@ -86,4 +86,12 @@ $check(str_contains($systemController, 'tenant_sip_'), 'system controller saves 
 $rolesView = file_get_contents(BASE_PATH . '/themes/default/views/roles/index.php');
 $check(str_contains($rolesView, 'tenant_sip_port.manage'), 'role editor lists the tenant SIP port permission');
 
+// The Tenants dialog offers the same on/off choice as Settings.
+$tenantsView = file_get_contents(BASE_PATH . '/themes/default/views/tenants/index.php');
+foreach (['sip_port', 'sip_tcp_port', 'sip_tls_port'] as $field) {
+    $check(str_contains($tenantsView, "data-transport-toggle=\"{$field}\""), "tenant dialog toggles {$field}");
+}
+$appJs = file_get_contents(BASE_PATH . '/public/assets/js/app.js');
+$check(str_contains($appJs, 'data-transport-clear'), 'transport toggles can clear their port on submit');
+
 echo "Tenant SIP port smoke checks passed.\n";
