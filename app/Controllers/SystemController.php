@@ -267,9 +267,16 @@ final class SystemController extends BaseController
     {
         $tid = $this->tenantId();
         $settings = $this->loadSettings($tid);
+        $tenantSip = null;
         if ($tid) {
             $tenantTimezone = $this->db()->scalar('SELECT timezone FROM tenants WHERE id = ?', [$tid]);
             $settings['timezone'] = \normalize_timezone(is_string($tenantTimezone) ? $tenantTimezone : null, 'UTC');
+            $tenantSipRow = $this->db()->one('SELECT sip_port, sip_tcp_port, sip_tls_port FROM tenants WHERE id = ?', [$tid]);
+            $tenantSip = [
+                'udp_port' => (int) ($tenantSipRow['sip_port'] ?? 0),
+                'tcp_port' => (int) ($tenantSipRow['sip_tcp_port'] ?? 0),
+                'tls_port' => (int) ($tenantSipRow['sip_tls_port'] ?? 0),
+            ];
         }
 
         return $this->view('system/settings', [
@@ -277,6 +284,8 @@ final class SystemController extends BaseController
             'sipPort'  => SipPort::configured(),
             'sipTransports' => SipPort::settings(),
             'canChangeSipPort' => $this->app->auth()->isSuperAdmin(),
+            'tenantSip' => $tenantSip,
+            'canChangeTenantSipPort' => $this->app->auth()->can('tenant_sip_port.manage'),
             'ami'      => [
                 'host'     => config('asterisk.ami.host', '127.0.0.1'),
                 'port'     => config('asterisk.ami.port', 5038),
@@ -316,7 +325,37 @@ final class SystemController extends BaseController
             return Response::redirect('/system/settings');
         }
         if ($tid) {
-            $this->db()->update('tenants', $tid, ['timezone' => $timezone, 'updated_at' => date('Y-m-d H:i:s')]);
+            $tenantUpdate = ['timezone' => $timezone, 'updated_at' => date('Y-m-d H:i:s')];
+            if ($this->app->auth()->can('tenant_sip_port.manage')) {
+                $ports = [];
+                $tcpPort = null;
+                $tlsPort = null;
+                foreach (['udp' => 'sip_port', 'tcp' => 'sip_tcp_port', 'tls' => 'sip_tls_port'] as $protocol => $column) {
+                    $enabled = $request->bool("tenant_sip_{$protocol}_enabled", false);
+                    $value = trim($request->str("tenant_sip_{$protocol}_port"));
+                    if (!$enabled) {
+                        $ports[$column] = null;
+                        continue;
+                    }
+                    if ($value === '') {
+                        Flash::error('Enter a port for every enabled tenant SIP transport.');
+                        return Response::redirect('/system/settings');
+                    }
+                    if (!SipPort::valid($value)) {
+                        Flash::error('SIP ports must be 1024–65535, excluding the RTP range 10000–20000.');
+                        return Response::redirect('/system/settings');
+                    }
+                    $ports[$column] = (int) $value;
+                    if ($protocol === 'tcp') { $tcpPort = (int) $value; }
+                    if ($protocol === 'tls') { $tlsPort = (int) $value; }
+                }
+                if ($tcpPort !== null && $tlsPort !== null && $tcpPort === $tlsPort) {
+                    Flash::error('Tenant SIP TCP and TLS must use different ports.');
+                    return Response::redirect('/system/settings');
+                }
+                $tenantUpdate = array_merge($tenantUpdate, $ports);
+            }
+            $this->db()->update('tenants', $tid, $tenantUpdate);
         } else {
             $this->saveGlobalSetting('timezone', $timezone);
         }
