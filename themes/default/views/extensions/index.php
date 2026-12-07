@@ -252,8 +252,8 @@ $registrationOptions = ['' => 'All registrations', 'registered' => 'Registered',
                         <thead><tr><th>Status</th><th>Started</th><th>Ended</th><th>Duration</th></tr></thead>
                         <tbody>
                         <?php foreach ($history as $event):
-                            $start = strtotime((string) $event['started_at']) ?: time();
-                            $end = $event['ended_at'] ? (strtotime((string) $event['ended_at']) ?: time()) : time();
+                            $start = history_timestamp((string) $event['started_at']) ?: time();
+                            $end = $event['ended_at'] ? (history_timestamp((string) $event['ended_at']) ?: time()) : time();
                             $registered = strcasecmp((string) $event['status'], 'Registered') === 0;
                         ?>
                             <tr>

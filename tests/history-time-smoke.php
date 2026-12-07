@@ -43,6 +43,9 @@ $routesView = file_get_contents(BASE_PATH . '/themes/default/views/routes/index.
 if (!str_contains($routesView, 'format_history_date')) {
     throw new RuntimeException('Trunk monitor still renders raw timestamps.');
 }
+if (!str_contains($extensionsView, 'history_timestamp') || !str_contains($routesView, 'history_timestamp')) {
+    throw new RuntimeException('Monitor durations still parse stored timestamps as local time.');
+}
 
 // Topbar clock at 30% visibility.
 $layout = file_get_contents(BASE_PATH . '/themes/default/layouts/app.php');
