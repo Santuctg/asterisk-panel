@@ -1,0 +1,50 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Services\Asterisk;
+
+use App\Core\App;
+
+/**
+ * Regenerates and reloads configuration for every Asterisk instance.
+ *
+ * The shared/legacy instance renders every tenant; a tenant's own instance
+ * renders only that tenant. One unreachable instance never blocks the others.
+ */
+final class ConfigApplier
+{
+    /**
+     * @return array<string, array{files: list<string>, online: bool}> keyed by instance service name
+     */
+    public function apply(string $feature = 'all'): array
+    {
+        $db = App::getInstance()->db();
+        $results = [];
+        $seen = [];
+        foreach ($db->all('SELECT id FROM tenants WHERE enabled = 1 ORDER BY id') as $tenant) {
+            $instance = AsteriskInstance::forTenant((int) $tenant['id']);
+            $key = $instance->isLegacy() ? 'legacy' : 'instance-' . $instance->id();
+            if (isset($seen[$key])) {
+                continue;
+            }
+            $seen[$key] = true;
+
+            $generator = new ConfigGenerator($instance);
+            $files = $feature === 'all' ? $generator->generateAll() : $generator->generateFor($feature);
+
+            $online = false;
+            try {
+                $ami = new AmiClient($instance);
+                if ($ami->connect()) {
+                    (new AsteriskManager($ami))->reloadManaged();
+                    $online = true;
+                }
+            } catch (\Throwable) {
+                // A dead instance must not block the others.
+            }
+            $results[$instance->serviceName()] = ['files' => $files, 'online' => $online];
+        }
+        return $results;
+    }
+}

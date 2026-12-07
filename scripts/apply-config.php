@@ -12,10 +12,12 @@ require BASE_PATH . '/app/bootstrap.php';
 $app = App\Core\App::getInstance();
 $app->boot();
 
-$generator = new App\Services\Asterisk\ConfigGenerator();
-$files = $generator->generateAll();
+$results = (new App\Services\Asterisk\ConfigApplier())->apply('all');
 
-echo 'Generated ' . count($files) . ' files in ' . $generator->dir() . PHP_EOL;
-foreach ($files as $file) {
-    echo '  - ' . $file . PHP_EOL;
+foreach ($results as $instance => $result) {
+    echo $instance . ': ' . count($result['files']) . ' files'
+        . ($result['online'] ? ' (reloaded)' : ' (AMI unreachable)') . PHP_EOL;
+    foreach ($result['files'] as $file) {
+        echo '  - ' . $file . PHP_EOL;
+    }
 }

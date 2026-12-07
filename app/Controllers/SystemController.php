@@ -237,22 +237,15 @@ final class SystemController extends BaseController
         $feature = $request->str('feature', 'all');
 
         try {
-            $gen = new \App\Services\Asterisk\ConfigGenerator();
-
-            $files = $feature === 'all'
-                ? $gen->generateAll()
-                : $gen->generateFor($feature);
-
-            $mgr = asterisk();
-            if ($mgr->isOnline()) {
-                $mgr->reloadManaged();
-                $msg = 'Configuration applied and Asterisk reloaded (' . count($files) . ' files).';
-            } else {
-                $msg = 'Configuration written, but Asterisk AMI is unreachable — reload manually when ready. Files: '
-                    . implode(', ', $files);
+            $results = (new \App\Services\Asterisk\ConfigApplier())->apply($feature);
+            $total = array_sum(array_map(static fn (array $r): int => count($r['files']), $results));
+            $online = count(array_filter($results, static fn (array $r): bool => $r['online']));
+            $msg = 'Configuration applied to ' . count($results) . ' Asterisk instance(s) (' . $total . ' files, ' . $online . ' reloaded).';
+            if ($online < count($results)) {
+                $msg .= ' Some AMI connections were unreachable - reload those manually when ready.';
             }
 
-            $this->audit('system.apply', 'system', null, ['feature' => $feature, 'files' => $files]);
+            $this->audit('system.apply', 'system', null, ['feature' => $feature, 'instances' => array_keys($results), 'files' => $total]);
             Flash::success($msg);
         } catch (\Throwable $e) {
             \App\Core\Logger::error('Apply config failed', ['error' => $e->getMessage()]);
