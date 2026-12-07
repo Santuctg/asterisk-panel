@@ -45,17 +45,34 @@ $check(str_contains($trunks, 'transport = panel-transport-udp-5070')
     && str_contains($trunks, 'transport = panel-transport-tls'),
     'tenant UDP trunks use the tenant port while TLS trunks keep the TLS transport');
 
+// Per-tenant TCP/TLS ports.
+$db->update('tenants', $a, ['sip_tcp_port' => 5080, 'sip_tls_port' => 5081]);
+$db->insert('trunks', ['tenant_id' => $a, 'name' => 'A tcp', 'host' => 'sip.a.test', 'username' => 'ua', 'secret' => 'ta', 'transport' => 'tcp', 'enabled' => 1]);
+$gen = new App\Services\Asterisk\ConfigGenerator();
+$ports = $gen->renderPjsipPort();
+$check(str_contains($ports, "[panel-transport-tcp-5080]\ntype = transport\nprotocol = tcp\nbind = 0.0.0.0:5080")
+    && str_contains($ports, "[panel-transport-tls-5081]\ntype = transport\nprotocol = tls\nbind = 0.0.0.0:5081")
+    && str_contains($ports, 'cert_file = /etc/asterisk/keys/asterisk-panel.crt'),
+    'tenant TCP and TLS ports get their own transports');
+$check(str_contains($gen->renderPjsipTrunks(), 'transport = panel-transport-tcp-5080'),
+    'tenant TCP trunks use the tenant TCP transport');
+
+$db->insert('settings', ['tenant_id' => null, 'key' => 'sip_tcp_enabled', 'value' => '0']);
+$disabledPorts = (new App\Services\Asterisk\ConfigGenerator())->renderPjsipPort();
+$check(!str_contains($disabledPorts, '[panel-transport-tcp-5080]'),
+    'tenant TCP transport is omitted while global TCP is off');
+
 $device = ['tenant_id' => $a, 'mac' => '001565aabbcc', 'vendor' => 'generic', 'model' => '', 'extension_id' => $extA, 'description' => 'Desk'];
 $body = (new App\Services\ProvisioningService())->render($device)['body'];
 $check(str_contains($body, 'sip_port=5070'), 'provisioning hands the tenant SIP port to the phone');
 
 $schema = file_get_contents(BASE_PATH . '/resources/config/schema.php');
-$check(str_contains($schema, 'sip_port'), 'tenant schema carries sip_port');
+$check(str_contains($schema, 'sip_port') && str_contains($schema, 'sip_tcp_port') && str_contains($schema, 'sip_tls_port'), 'tenant schema carries sip_port, sip_tcp_port and sip_tls_port');
 $migrate = file_get_contents(BASE_PATH . '/scripts/migrate.php');
-$check(str_contains($migrate, 'sip_port'), 'migration adds the sip_port column');
+$check(str_contains($migrate, 'sip_port') && str_contains($migrate, 'sip_tls_port'), 'migration adds the SIP port columns');
 $view = file_get_contents(BASE_PATH . '/themes/default/views/tenants/index.php');
-$check(str_contains($view, "field_text('sip_port'"), 'tenant form exposes the SIP port');
+$check(str_contains($view, "field_text('sip_port'") && str_contains($view, "field_text('sip_tcp_port'") && str_contains($view, "field_text('sip_tls_port'"), 'tenant form exposes the SIP port fields');
 $controller = file_get_contents(BASE_PATH . '/app/Controllers/TenantController.php');
-$check(str_contains($controller, 'sip_port'), 'tenant controller persists the SIP port');
+$check(str_contains($controller, 'sip_port') && str_contains($controller, 'sip_tls_port'), 'tenant controller persists the SIP ports');
 
 echo "Tenant SIP port smoke checks passed.\n";

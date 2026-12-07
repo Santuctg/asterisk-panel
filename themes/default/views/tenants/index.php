@@ -102,6 +102,14 @@ $timezoneOpts = timezone_options();
                         'placeholder' => 'System default: ' . \App\Services\Asterisk\SipPort::configured(),
                         'hint' => 'UDP port for this tenant. Open it in the firewall and keep it free of other services. Leave empty to share the system SIP port.',
                     ]); ?>
+                    <?php echo field_text('sip_tcp_port', 'SIP TCP port (optional)', '', [
+                        'placeholder' => 'System default: ' . \App\Services\Asterisk\SipPort::settings()['tcp_port'],
+                        'hint' => 'Only used while TCP is enabled in System → Settings.',
+                    ]); ?>
+                    <?php echo field_text('sip_tls_port', 'SIP TLS port (optional)', '', [
+                        'placeholder' => 'System default: ' . \App\Services\Asterisk\SipPort::settings()['tls_port'],
+                        'hint' => 'Only used while TLS is enabled in System → Settings.',
+                    ]); ?>
                     <?php echo field_select('timezone', 'Timezone', $timezoneOpts, 'America/New_York'); ?>
                     <?php echo field_text('contact_email', 'Contact email', '', ['type' => 'email']); ?>
                     <?php echo field_text('contact_phone', 'Contact phone', ''); ?>
@@ -133,6 +141,8 @@ $timezoneOpts = timezone_options();
         form.elements['name'].value = d.name || '';
         form.elements['domain'].value = d.domain || '';
         form.elements['sip_port'].value = d.sip_port || '';
+        form.elements['sip_tcp_port'].value = d.sip_tcp_port || '';
+        form.elements['sip_tls_port'].value = d.sip_tls_port || '';
         form.elements['timezone'].value = d.timezone || 'America/New_York';
         form.elements['contact_email'].value = d.contact_email || '';
         form.elements['contact_phone'].value = d.contact_phone || '';

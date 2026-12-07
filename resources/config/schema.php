@@ -24,6 +24,8 @@ return [
             context         VARCHAR(60)  NOT NULL UNIQUE,
             domain          VARCHAR(160),
             sip_port        INTEGER,
+            sip_tcp_port    INTEGER,
+            sip_tls_port    INTEGER,
             contact_email   VARCHAR(160),
             contact_phone   VARCHAR(40),
             provision_url   VARCHAR(255),
