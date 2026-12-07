@@ -5,6 +5,9 @@ $status=$ssl['status']??'not_configured';
 ?>
 <div class="page-head"><div><h1>Tenant SSL — <?= e($tenant['name']) ?></h1><div class="subtitle"><?= e($tenant['domain'] ?: 'No domain configured') ?></div></div><div class="page-actions"><a class="btn" href="/tenants">Back to tenants</a></div></div>
 <div class="card mb-3"><div class="card-head"><h2>Certificate status</h2><span class="badge <?= $status==='active'?'green':($status==='error'?'red':'amber') ?>"><span class="dot"></span><?= e($status) ?></span></div><div class="card-body"><div class="form-grid"><div class="field"><label>Domain</label><div class="mono"><?= e($tenant['domain'] ?: '—') ?></div></div><div class="field"><label>Contact email</label><div><?= e($tenant['contact_email'] ?: '—') ?></div></div><div class="field"><label>Privileged helper</label><div><?= !empty($ssl['helper_ready'])?'Installed':'Not installed' ?></div></div><div class="field"><label>Last issue</label><div><?= e($ssl['issued_at']??'—') ?></div></div></div></div></div>
+<?php if(!empty($ssl['certificate_present'])): ?>
+<div class="card mb-3"><div class="card-head"><h2>Installed certificate</h2><span class="badge green"><span class="dot"></span>Active</span></div><div class="card-body"><p class="muted mt-0">Certificate served by Nginx for <strong><?= e($ssl['certificate_domain']) ?></strong>.</p><?php require dirname(__DIR__) . '/partials/certificate-info.php'; ?></div></div>
+<?php endif; ?>
 <?php if(!$registered): ?>
 <form method="post" action="/tenants/<?= (int)$tenant['id'] ?>/ssl/register" class="card"><?= csrf() ?><div class="card-head"><h2>1. Register with Hosted ACME-DNS</h2></div><div class="card-body"><p>The tenant domain and contact email above will be used. Edit the tenant first if either is missing.</p></div><div class="card-foot"><button class="btn btn-primary">Register tenant domain</button></div></form>
 <?php else: ?>

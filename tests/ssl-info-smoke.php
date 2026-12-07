@@ -38,5 +38,21 @@ $systemView = file_get_contents(BASE_PATH . '/themes/default/views/system/ssl.ph
 if (!str_contains($systemView, 'partials/certificate-info.php')) {
     throw new RuntimeException('System SSL view does not render certificate info.');
 }
+
+$tid = $db->insert('tenants', ['name' => 'Tenant', 'context' => 'tenant', 'domain' => 'pbx.customer.example', 'contact_email' => 'admin@customer.example', 'enabled' => 1]);
+$tenant = (new App\Services\TenantSslManager($tid))->publicState();
+if (($tenant['status'] ?? '') !== 'active'
+    || ($tenant['certificate_days_left'] ?? null) !== -5
+    || ($tenant['certificate_expiry'] ?? '') !== '2026-11-30T00:00:00Z') {
+    throw new RuntimeException('Tenant SSL certificate info was not merged.');
+}
+$partial = file_get_contents(BASE_PATH . '/themes/default/views/partials/certificate-info.php');
+if (!str_contains($partial, 'Expired')) {
+    throw new RuntimeException('Certificate info partial does not flag expired certificates.');
+}
+$tenantView = file_get_contents(BASE_PATH . '/themes/default/views/tenants/ssl.php');
+if (!str_contains($tenantView, 'partials/certificate-info.php')) {
+    throw new RuntimeException('Tenant SSL view does not render certificate info.');
+}
 @unlink("$tmp/fake-sudo"); @unlink("$tmp/fake-helper"); @rmdir($tmp);
 echo "SSL info smoke checks passed.\n";

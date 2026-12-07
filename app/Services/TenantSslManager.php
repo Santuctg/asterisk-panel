@@ -31,6 +31,22 @@ final class TenantSslManager
         unset($state['username'], $state['password'], $state['subdomain']);
         $state['tenant'] = $this->tenant;
         $state['helper_ready'] = is_executable((string) Config::get('ssl.helper', '/usr/local/sbin/asterisk-panel-ssl'));
+        $domain = strtolower((string) ($this->tenant['domain'] ?? ''));
+        $info = $domain !== '' ? (new CertificateInspector())->inspect($domain) : [];
+        if ($info !== []) {
+            $state['certificate_present']    = true;
+            $state['certificate_domain']     = $domain;
+            $state['certificate_issuer']     = $info['issuer'] ?? null;
+            $state['certificate_not_before'] = $info['not_before'] ?? null;
+            $state['certificate_expiry']     = $info['not_after'] ?? null;
+            $state['certificate_days_left']  = $info['days_left'] ?? null;
+            if (empty($state['status']) || $state['status'] === 'not_configured') {
+                $state['status'] = 'active';
+            }
+            if (empty($state['issued_at']) && !empty($info['not_before'])) {
+                $state['issued_at'] = $info['not_before'];
+            }
+        }
         return $state;
     }
 
