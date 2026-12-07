@@ -584,7 +584,7 @@
         var clockFormatter = null;
         try {
             clockFormatter = new Intl.DateTimeFormat([], {
-                hour: '2-digit', minute: '2-digit', second: '2-digit', hour12: false,
+                hour: 'numeric', minute: '2-digit', second: '2-digit', hour12: true,
                 timeZone: clockTz || undefined
             });
         } catch (err) { clockFormatter = null; }

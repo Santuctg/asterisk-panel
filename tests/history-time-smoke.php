@@ -56,6 +56,9 @@ $js = file_get_contents(BASE_PATH . '/public/assets/js/app.js');
 if (!str_contains($js, 'topbarClock')) {
     throw new RuntimeException('Topbar clock is not ticking.');
 }
+if (!str_contains($js, "hour12: true")) {
+    throw new RuntimeException('Topbar clock does not use the panel 12-hour time format.');
+}
 $css = file_get_contents(BASE_PATH . '/public/assets/css/app.css');
 if (!str_contains($css, '.topbar-clock') || !preg_match('/\.topbar-clock[^}]*opacity:\s*0?\.3/', $css)) {
     throw new RuntimeException('Topbar clock is not styled at 30% visibility.');

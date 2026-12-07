@@ -195,7 +195,7 @@ $user = $auth->user();
 
                 <time id="topbarClock" class="topbar-clock" datetime="<?= e(date('c')) ?>"
                       data-tz="<?= e(date_default_timezone_get()) ?>"
-                      title="<?= e(date_default_timezone_get()) ?>"><?= e(date('H:i:s')) ?></time>
+                      title="<?= e(date_default_timezone_get()) ?>"><?= e(date('g:i:s A')) ?></time>
 
                 <div class="user-menu">
                     <button class="user-btn" id="userMenuBtn" aria-haspopup="true" aria-expanded="false">
