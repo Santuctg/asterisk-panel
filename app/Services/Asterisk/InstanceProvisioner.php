@@ -34,21 +34,48 @@ final class InstanceProvisioner
     public function runDir(): string { return '/run/asterisk/tenants/' . $this->context(); }
     public function serviceName(): string { return 'asterisk@' . $this->context(); }
 
+    /**
+     * Reuse the distro's own directory layout (modules live under a multiarch
+     * path on Debian/Ubuntu). Falls back to the common defaults.
+     *
+     * @return array<string, string>
+     */
+    public function distroDirectories(?string $confPath = null): array
+    {
+        $dirs = [
+            'astmoddir'  => '/usr/lib/asterisk/modules',
+            'astdatadir' => '/usr/share/asterisk',
+            'astagidir'  => '/usr/share/asterisk/agi-bin',
+            'astsbindir' => '/usr/sbin',
+        ];
+        $confPath ??= '/etc/asterisk/asterisk.conf';
+        if (!is_readable($confPath)) {
+            return $dirs;
+        }
+        foreach (preg_split('/\R/', (string) file_get_contents($confPath)) ?: [] as $line) {
+            if (preg_match('/^\s*([a-z_]+)\s*=>\s*(\S+)\s*$/', $line, $m) && isset($dirs[$m[1]])) {
+                $dirs[$m[1]] = $m[2];
+            }
+        }
+        return $dirs;
+    }
+
     public function asteriskConf(): string
     {
+        $distro = $this->distroDirectories();
         return <<<CONF
 [directories]
 astetcdir => {$this->rootDir()}
-astmoddir => /usr/lib/asterisk/modules
+astmoddir => {$distro['astmoddir']}
 astvarlibdir => {$this->libraryDir()}
 astdbdir => {$this->libraryDir()}
 astkeydir => {$this->libraryDir()}
-astdatadir => /usr/share/asterisk
-astagidir => /usr/share/asterisk/agi-bin
+astdatadir => {$distro['astdatadir']}
+astagidir => {$distro['astagidir']}
 astspooldir => {$this->spoolDir()}
 astrundir => {$this->runDir()}
 astlogdir => {$this->logDir()}
-astsbindir => /usr/sbin
+astsbindir => {$distro['astsbindir']}
 
 [options]
 runuser = asterisk

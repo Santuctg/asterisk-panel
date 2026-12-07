@@ -72,6 +72,14 @@ $check(in_array(['/etc/asterisk/tenants/acme/asterisk_panel', 02775, 'www-data',
 $check(str_contains($p->tmpfilesConf(), 'd /run/asterisk/tenants/acme 0750 asterisk asterisk -'),
     'tmpfiles recreates the runtime directory after a reboot');
 
+$fixture = tempnam(sys_get_temp_dir(), 'astconf');
+file_put_contents($fixture, "[directories]\nastmoddir => /usr/lib/x86_64-linux-gnu/asterisk/modules\nastdatadir => /usr/share/asterisk\nastagidir => /usr/share/asterisk/agi-bin\nastsbindir => /usr/sbin\n");
+$distro = $p->distroDirectories($fixture);
+$check(($distro['astmoddir'] ?? '') === '/usr/lib/x86_64-linux-gnu/asterisk/modules'
+    && ($distro['astdatadir'] ?? '') === '/usr/share/asterisk',
+    'the distro module and data directories are reused');
+unlink($fixture);
+
 $script = file_get_contents(BASE_PATH . '/scripts/install-asterisk-instance.php');
 $check(str_contains($script, 'systemctl') && str_contains($script, 'ufw'),
     'the installer starts the instance and opens its firewall ports');
