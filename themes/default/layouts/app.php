@@ -193,6 +193,10 @@ $user = $auth->user();
                     <span class="nav-icon"><?= $this->fragment('icons/pulse') ?></span>
                 </a>
 
+                <time id="topbarClock" class="topbar-clock" datetime="<?= e(date('c')) ?>"
+                      data-tz="<?= e(date_default_timezone_get()) ?>"
+                      title="<?= e(date_default_timezone_get()) ?>"><?= e(date('H:i:s')) ?></time>
+
                 <div class="user-menu">
                     <button class="user-btn" id="userMenuBtn" aria-haspopup="true" aria-expanded="false">
                         <span class="avatar"><?= e(strtoupper(substr((string) ($user['username'] ?? '?'), 0, 1))) ?></span>

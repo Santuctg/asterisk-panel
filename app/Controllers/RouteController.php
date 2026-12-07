@@ -97,7 +97,7 @@ final class RouteController extends BaseController
             );
             $trunk['status_since'] = $current['started_at'] ?? null;
             $trunk['uptime_seconds'] = $current && strcasecmp((string) $current['status'], 'Registered') === 0
-                ? max(0, time() - (strtotime((string) $current['started_at']) ?: time()))
+                ? max(0, time() - (history_timestamp((string) $current['started_at']) ?: time()))
                 : null;
             $trunk['timeline_events'] = $trunkTimeline[(int) $trunk['id']] ?? [];
             $trunk['monitor_history'] = $db->all(

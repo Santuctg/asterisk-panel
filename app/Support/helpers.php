@@ -184,11 +184,11 @@ if (!function_exists('status_timeline')) {
         $segments = [];
 
         foreach ($events as $ev) {
-            $start = strtotime((string) $ev['started_at']);
+            $start = history_timestamp((string) $ev['started_at']);
             if ($start === false) {
                 continue;
             }
-            $end = !empty($ev['ended_at']) ? (strtotime((string) $ev['ended_at']) ?: $now) : $now;
+            $end = !empty($ev['ended_at']) ? (history_timestamp((string) $ev['ended_at']) ?: $now) : $now;
             $start = max($start, $from);
             $end = min($end, $now);
             if ($end <= $start) {
@@ -256,6 +256,33 @@ if (!function_exists('format_cdr_date')) {
         } catch (Throwable) {
             return format_date($dt, $format);
         }
+    }
+}
+
+if (!function_exists('history_timestamp')) {
+    /**
+     * Epoch for a status-history timestamp. The trackers always store UTC,
+     * whatever timezone the writing process (web request or cron) runs in.
+     */
+    function history_timestamp(?string $dt): int|false
+    {
+        if (!$dt) {
+            return false;
+        }
+        try {
+            return (new DateTimeImmutable($dt, new DateTimeZone('UTC')))->getTimestamp();
+        } catch (Throwable) {
+            return false;
+        }
+    }
+}
+
+if (!function_exists('format_history_date')) {
+    /** Convert a UTC status-history timestamp into the active tenant timezone. */
+    function format_history_date(?string $dt, string $format = 'M j, Y g:i A'): string
+    {
+        $ts = history_timestamp($dt);
+        return $ts === false ? '—' : date($format, $ts);
     }
 }
 

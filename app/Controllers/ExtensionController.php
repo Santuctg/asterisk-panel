@@ -140,7 +140,7 @@ final class ExtensionController extends BaseController
         foreach ($rows as &$row) {
             $since = $onlineSince[(int) $row['id']] ?? null;
             $row['online_since'] = $since;
-            $row['online_seconds'] = $since ? max(0, time() - (strtotime($since) ?: time())) : null;
+            $row['online_seconds'] = $since ? max(0, time() - (history_timestamp($since) ?: time())) : null;
         }
         unset($row);
 
