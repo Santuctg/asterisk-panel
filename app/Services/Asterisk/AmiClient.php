@@ -30,14 +30,22 @@ final class AmiClient
     private string $user;
     private string $secret;
     private int $timeout;
+    private AsteriskInstance $instance;
 
-    public function __construct()
+    public function __construct(?AsteriskInstance $instance = null)
     {
-        $this->host    = (string) Config::get('asterisk.ami.host', '127.0.0.1');
-        $this->port    = (int) Config::get('asterisk.ami.port', 5038);
-        $this->user    = (string) Config::get('asterisk.ami.username', 'admin');
-        $this->secret  = (string) Config::get('asterisk.ami.secret', 'secret');
-        $this->timeout = (int) Config::get('asterisk.ami.timeout', 8);
+        $this->instance = $instance ?? AsteriskInstance::forTenant(function_exists('tenant_id') ? tenant_id() : null);
+        $ami = $this->instance->ami();
+        $this->host    = $ami['host'];
+        $this->port    = $ami['port'];
+        $this->user    = $ami['username'];
+        $this->secret  = $ami['secret'];
+        $this->timeout = $ami['timeout'];
+    }
+
+    public function instance(): AsteriskInstance
+    {
+        return $this->instance;
     }
 
     public function connect(): bool

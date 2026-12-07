@@ -36,6 +36,25 @@ return [
             updated_at      DATETIME
         )',
 
+    'asterisk_instances' => '
+        CREATE TABLE IF NOT EXISTS asterisk_instances (
+            id           INTEGER PRIMARY KEY AUTOINCREMENT,
+            tenant_id    INTEGER NOT NULL UNIQUE REFERENCES tenants(id) ON DELETE CASCADE,
+            config_dir   VARCHAR(255) NOT NULL,
+            ami_host     VARCHAR(120) DEFAULT "127.0.0.1",
+            ami_port     INTEGER,
+            ami_user     VARCHAR(80),
+            ami_secret   VARCHAR(128),
+            http_port    INTEGER,
+            rtp_start    INTEGER,
+            rtp_end      INTEGER,
+            service_name VARCHAR(120),
+            legacy       INTEGER DEFAULT 0,
+            enabled      INTEGER DEFAULT 1,
+            created_at   DATETIME,
+            updated_at   DATETIME
+        )',
+
     'users' => '
         CREATE TABLE IF NOT EXISTS users (
             id              INTEGER PRIMARY KEY AUTOINCREMENT,
