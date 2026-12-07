@@ -36,7 +36,7 @@ final class ExtensionStatusTracker
     public function recordStatuses(array $statuses): void
     {
         $db = App::getInstance()->db();
-        $now = date('Y-m-d H:i:s');
+        $now = gmdate('Y-m-d H:i:s');
 
         foreach ($this->extensions() as $ext) {
             $key = 'ext-' . $ext['id'];

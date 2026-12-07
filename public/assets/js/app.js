@@ -577,6 +577,26 @@
         });
     });
 
+    // ---- Topbar clock --------------------------------------------------------
+    var topbarClock = document.getElementById('topbarClock');
+    if (topbarClock) {
+        var clockTz = topbarClock.getAttribute('data-tz') || '';
+        var clockFormatter = null;
+        try {
+            clockFormatter = new Intl.DateTimeFormat([], {
+                hour: '2-digit', minute: '2-digit', second: '2-digit', hour12: false,
+                timeZone: clockTz || undefined
+            });
+        } catch (err) { clockFormatter = null; }
+        var tickClock = function () {
+            topbarClock.textContent = clockFormatter
+                ? clockFormatter.format(new Date())
+                : new Date().toLocaleTimeString();
+        };
+        tickClock();
+        setInterval(tickClock, 1000);
+    }
+
     // ---- Theme toggle (persisted) -------------------------------------------
     var themeBtn = document.getElementById('themeToggle');
     var saved = null;

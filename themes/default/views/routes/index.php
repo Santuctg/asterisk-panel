@@ -276,7 +276,7 @@ $activeTab = $_GET['tab'] ?? 'inbound';
                                     <td>
                                         <?php if ($t['uptime_seconds'] !== null): ?>
                                             <strong class="mono"><?= e(format_duration((int) $t['uptime_seconds'])) ?></strong>
-                                            <div class="text-xs muted">since <?= e(format_date($t['status_since'], 'M j, g:i A')) ?></div>
+                                            <div class="text-xs muted">since <?= e(format_history_date($t['status_since'], 'M j, g:i A')) ?></div>
                                         <?php else: ?>
                                             <span class="muted">—</span>
                                         <?php endif; ?>
@@ -363,7 +363,7 @@ $activeTab = $_GET['tab'] ?? 'inbound';
                                 <?php endif; ?>
                             </div>
                             <?php if ($t['uptime_seconds'] !== null): ?>
-                                <span class="muted text-xs">Up <?= e(format_duration((int) $t['uptime_seconds'])) ?> · since <?= e(format_date($t['status_since'], 'M j, g:i A')) ?></span>
+                                <span class="muted text-xs">Up <?= e(format_duration((int) $t['uptime_seconds'])) ?> · since <?= e(format_history_date($t['status_since'], 'M j, g:i A')) ?></span>
                             <?php else: ?>
                                 <span class="muted text-xs">Sampled every minute</span>
                             <?php endif; ?>
@@ -388,8 +388,8 @@ $activeTab = $_GET['tab'] ?? 'inbound';
                                     ?>
                                         <tr>
                                             <td><span class="badge <?= $registered ? 'green' : ((string) $event['status'] === 'Disabled' ? 'gray' : 'red') ?>"><span class="dot"></span><?= e($event['status']) ?></span></td>
-                                            <td><?= e(format_date($event['started_at'])) ?></td>
-                                            <td><?= $event['ended_at'] ? e(format_date($event['ended_at'])) : '<span class="badge blue">Current</span>' ?></td>
+                                            <td><?= e(format_history_date($event['started_at'])) ?></td>
+                                            <td><?= $event['ended_at'] ? e(format_history_date($event['ended_at'])) : '<span class="badge blue">Current</span>' ?></td>
                                             <td class="mono"><?= e(format_duration(max(0, $end - $start))) ?></td>
                                         </tr>
                                     <?php endforeach; ?>

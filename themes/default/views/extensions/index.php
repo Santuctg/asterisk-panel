@@ -118,7 +118,7 @@ $registrationOptions = ['' => 'All registrations', 'registered' => 'Registered',
                                         <span class="badge amber"><span class="dot"></span>Unregistered</span>
                                     <?php endif; ?>
                                     <?php if (!empty($r['online_seconds'])): ?>
-                                        <div class="text-xs muted mono"><?= e(format_duration((int) $r['online_seconds'])) ?> · since <?= e(format_date($r['online_since'], 'M j, g:i A')) ?></div>
+                                        <div class="text-xs muted mono"><?= e(format_duration((int) $r['online_seconds'])) ?> · since <?= e(format_history_date($r['online_since'], 'M j, g:i A')) ?></div>
                                     <?php endif; ?>
                                 </td>
                                 <td>
@@ -258,8 +258,8 @@ $registrationOptions = ['' => 'All registrations', 'registered' => 'Registered',
                         ?>
                             <tr>
                                 <td><span class="badge <?= $registered ? 'green' : ((string) $event['status'] === 'Disabled' ? 'gray' : 'red') ?>"><span class="dot"></span><?= e($event['status']) ?></span></td>
-                                <td><?= e(format_date($event['started_at'])) ?></td>
-                                <td><?= $event['ended_at'] ? e(format_date($event['ended_at'])) : '<span class="badge blue">Current</span>' ?></td>
+                                <td><?= e(format_history_date($event['started_at'])) ?></td>
+                                <td><?= $event['ended_at'] ? e(format_history_date($event['ended_at'])) : '<span class="badge blue">Current</span>' ?></td>
                                 <td class="mono"><?= e(format_duration(max(0, $end - $start))) ?></td>
                             </tr>
                         <?php endforeach; ?>

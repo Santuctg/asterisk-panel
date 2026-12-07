@@ -41,7 +41,7 @@ final class TrunkStatusTracker
     {
         $db = App::getInstance()->db();
         $trunks = $db->all('SELECT id, tenant_id, enabled FROM trunks ORDER BY id');
-        $now = date('Y-m-d H:i:s');
+        $now = gmdate('Y-m-d H:i:s');
         foreach ($trunks as $trunk) {
             $key = 'trunk-' . $trunk['id'];
             $status = !(int) $trunk['enabled'] ? 'Disabled' : (string) ($statuses[$key] ?? 'Unregistered');
