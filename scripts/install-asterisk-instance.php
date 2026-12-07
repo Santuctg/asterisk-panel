@@ -80,7 +80,16 @@ echo "generated panel configuration in {$instance->configDir()}\n";
 
 run(['systemctl', 'daemon-reload']);
 if ($start) {
+    run(['systemctl', 'reset-failed', $provisioner->serviceName()]);
     run(['systemctl', 'enable', '--now', $provisioner->serviceName()]);
+    // Starting is not the same as staying up: surface the journal instead of
+    // reporting success for a crash-looping instance.
+    $active = trim((string) shell_exec('systemctl is-active ' . escapeshellarg($provisioner->serviceName()) . ' 2>/dev/null'));
+    if ($active !== 'active') {
+        fwrite(STDERR, "{$provisioner->serviceName()} did not stay running (state: {$active}).\n");
+        fwrite(STDERR, (string) shell_exec('journalctl -u ' . escapeshellarg($provisioner->serviceName()) . ' -n 30 --no-pager 2>&1'));
+        exit(1);
+    }
     echo "started {$provisioner->serviceName()}\n";
 }
 

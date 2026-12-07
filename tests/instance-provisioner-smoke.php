@@ -57,6 +57,8 @@ $check(str_contains($main['voicemail.conf'], '#include asterisk_panel/voicemail.
 $unit = $p->systemdUnit();
 $check(str_contains($unit, 'ExecStart=/usr/sbin/asterisk -f -U asterisk -G asterisk -C /etc/asterisk/tenants/%i/asterisk.conf'),
     'systemd template starts Asterisk with the instance config');
+$check(!str_contains($unit, 'User=asterisk'),
+    'the unit lets Asterisk drop privileges itself instead of forcing User=');
 
 $script = file_get_contents(BASE_PATH . '/scripts/install-asterisk-instance.php');
 $check(str_contains($script, 'systemctl') && str_contains($script, 'ufw'),

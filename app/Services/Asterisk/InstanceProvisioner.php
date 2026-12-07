@@ -173,6 +173,9 @@ CONF,
 
     public function systemdUnit(): string
     {
+        // Asterisk runs as root and drops privileges itself (-U/-G), exactly
+        // like the distro unit; forcing User= breaks capability installation
+        // and the instance cannot bind privileged resources.
         return <<<UNIT
 [Unit]
 Description=Asterisk PBX instance (%i)
@@ -180,8 +183,6 @@ After=network.target
 
 [Service]
 Type=simple
-User=asterisk
-Group=asterisk
 ExecStart=/usr/sbin/asterisk -f -U asterisk -G asterisk -C /etc/asterisk/tenants/%i/asterisk.conf
 ExecReload=/usr/sbin/asterisk -C /etc/asterisk/tenants/%i/asterisk.conf -rx 'core reload'
 Restart=on-failure
