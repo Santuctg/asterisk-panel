@@ -67,7 +67,10 @@ final class Database
     /** Fetch a single scalar column from the first row. */
     public function scalar(string $sql, array $params = []): mixed
     {
-        return $this->run($sql, $params)->fetchColumn();
+        $value = $this->run($sql, $params)->fetchColumn();
+        // fetchColumn() returns false for no rows; normalise to null so
+        // callers can check === null reliably.
+        return $value === false ? null : $value;
     }
 
     /** Insert and return the new primary key. */

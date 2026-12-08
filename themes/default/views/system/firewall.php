@@ -1,9 +1,5 @@
 <?php
 require dirname(__DIR__) . '/partials/fields.php';
-$zoneCidrs = [];
-foreach (($zones ?? []) as $z) {
-    $zoneCidrs[(int) $z['id']] = array_values(array_filter(explode("\n", (string) $z['cidrs'])));
-}
 $diff = $diff ?? ['add' => [], 'remove' => []];
 $pending = count($diff['add']) + count($diff['remove']);
 ?>
@@ -123,16 +119,7 @@ $pending = count($diff['add']) + count($diff['remove']);
                 <div class="field span-2">
                     <label>Sources - one IP or CIDR per line (empty = anywhere)</label>
                     <textarea name="sources" id="fwSources" rows="3" class="mono" placeholder="103.10.0.0/24&#10;41.208.5.12"><?= e((string) ($editing['sources'] ?? '')) ?></textarea>
-                    <?php if (($zones ?? []) !== []): ?>
-                        <span class="hint">Fill from zone:
-                            <select id="fwZoneFill" style="width:auto;display:inline-block">
-                                <option value="">- choose zone -</option>
-                                <?php foreach ($zones as $z): ?>
-                                    <option value="<?= (int) $z['id'] ?>"><?= e($z['name']) ?></option>
-                                <?php endforeach; ?>
-                            </select>
-                        </span>
-                    <?php endif; ?>
+                    <span class="hint">Single IPs or CIDR ranges like 103.10.0.0/24. Leave empty for anywhere.</span>
                 </div>
                 <div class="field span-2">
                     <label>Comment (optional)</label>
@@ -180,91 +167,6 @@ $pending = count($diff['add']) + count($diff['remove']);
     </div>
 </div>
 
-<div class="card mb-3">
-    <div class="card-head"><h2>Zones</h2><span class="hint">Named groups of IP addresses</span></div>
-    <div class="card-body">
-        <?php $editingZone = $editingZone ?? null; ?>
-        <form method="post" action="/system/firewall/zones/save" class="mb-3">
-            <?= csrf() ?>
-            <input type="hidden" name="id" value="<?= (int) ($editingZone['id'] ?? 0) ?>">
-            <div class="form-grid">
-                <div class="field">
-                    <label>Zone name<?= !empty($editingZone) ? ' (editing)' : '' ?></label>
-                    <input type="text" name="name" value="<?= e((string) ($editingZone['name'] ?? '')) ?>" placeholder="e.g. Office HQ" required>
-                </div>
-                <div class="field">
-                    <label>Note (optional)</label>
-                    <input type="text" name="note" value="<?= e((string) ($editingZone['note'] ?? '')) ?>" placeholder="e.g. Main office internet">
-                </div>
-            </div>
-            <div class="field">
-                <label>IP addresses / ranges - one per line</label>
-                <textarea name="cidrs" rows="3" placeholder="103.10.0.0/24&#10;41.208.5.12" class="mono"><?= e((string) ($editingZone['cidrs'] ?? '')) ?></textarea>
-                <span class="hint">Single IPs or CIDR ranges like 103.10.0.0/24.</span>
-            </div>
-            <button class="btn btn-primary mt-2"><?= !empty($editingZone) ? 'Save zone' : 'Add zone' ?></button>
-            <?php if (!empty($editingZone)): ?>
-                <a class="btn btn-sm mt-2" href="/system/firewall">Cancel</a>
-            <?php endif; ?>
-        </form>
 
-        <?php if (($zones ?? []) === []): ?>
-            <p class="hint mb-0">No zones yet. A zone is a saved set of addresses you can apply to any port - e.g. "Office" allowed on the SIP port.</p>
-        <?php else: ?>
-            <div class="table-wrap">
-                <table>
-                    <thead><tr><th>Zone</th><th>Open ports</th><th>Addresses</th><th>Open a port for this zone</th><th></th></tr></thead>
-                    <tbody>
-                    <?php foreach ($zones as $zone): $cidrList = array_values(array_filter(explode("\n", (string) $zone['cidrs']))); ?>
-                        <tr>
-                            <td><strong><?= e($zone['name']) ?></strong><?php if (!empty($zone['note'])): ?><br><span class="hint"><?= e($zone['note']) ?></span><?php endif; ?></td>
-                            <td>
-                                <?php $zp = $zonePorts[(int) $zone['id']] ?? []; ?>
-                                <?php if ($zp === []): ?><span class="hint">none</span><?php endif; ?>
-                                <?php foreach ($zp as $r): ?>
-                                    <span class="badge <?= $r['action'] === 'ALLOW' ? 'green' : 'red' ?>"><span class="dot"></span><?= e($r['spec'] . ' ' . $r['action']) ?></span>
-                                <?php endforeach; ?>
-                            </td>
-                            <td class="mono"><?= e(implode('<br>', $cidrList)) ?></td>
-                            <td>
-                                <form method="post" action="/system/firewall/zones/apply" style="display:flex;gap:6px;align-items:center;flex-wrap:wrap">
-                                    <?= csrf() ?>
-                                    <input type="hidden" name="zone_id" value="<?= (int) $zone['id'] ?>">
-                                    <input type="text" name="port" placeholder="port e.g. 5060" size="9" required class="mono">
-                                    <select name="proto"><option value="udp">UDP</option><option value="tcp">TCP</option></select>
-                                    <select name="action"><option value="allow">Allow</option><option value="deny">Deny</option></select>
-                                    <button class="btn btn-sm btn-primary">Apply</button>
-                                </form>
-                            </td>
-                            <td class="ta-r">
-                                <a class="btn btn-sm" href="/system/firewall?zoneedit=<?= (int) $zone['id'] ?>">Edit</a>
-                                <form method="post" action="/system/firewall/zones/delete" style="display:inline">
-                                    <?= csrf() ?>
-                                    <input type="hidden" name="id" value="<?= (int) $zone['id'] ?>">
-                                    <button class="btn btn-sm btn-danger" data-confirm-btn="Delete this zone? Its firewall rules are removed too.">Delete</button>
-                                </form>
-                            </td>
-                        </tr>
-                    <?php endforeach; ?>
-                    </tbody>
-                </table>
-            </div>
-        <?php endif; ?>
-    </div>
-</div>
-
-<script>
-document.addEventListener('DOMContentLoaded', function () {
-    var fill = document.getElementById('fwZoneFill');
-    var box = document.getElementById('fwSources');
-    if (fill && box) {
-        var map = <?= json_encode($zoneCidrs) ?>;
-        fill.addEventListener('change', function () {
-            var cidrs = map[fill.value] || [];
-            box.value = cidrs.join('\n');
-        });
-    }
-});
-</script>
 
 <?php endif; ?>

@@ -19,7 +19,7 @@ use App\Controllers\{
     RouteController, MusicOnHoldController, AnnouncementController, CallCenterController,
     ConferenceController, CdrController, TenantController, UserController, RoleController, GlobalAdminController, Fail2banController,
     SystemController, SslController, ProvisionController, LiveListenController, WebPhoneController, TenantSslController, TenantSecurityController,
-    ContactController, BrandingController, SearchController, BackupController, FirewallController, ZoneController
+    ContactController, BrandingController, SearchController, BackupController, FirewallController
 };
 use App\Core\Auth;
 use App\Core\Csrf;
@@ -238,11 +238,6 @@ $router->post('/system/firewall/validate', [FirewallController::class, 'validate
 $router->post('/system/firewall/apply', [FirewallController::class, 'applyChanges'], [Auth::requireSuperAdmin(), Csrf::middleware(...)]);
 $router->post('/system/firewall/rollback', [FirewallController::class, 'rollback'], [Auth::requireSuperAdmin(), Csrf::middleware(...)]);
 $router->post('/system/firewall/import', [FirewallController::class, 'importLive'], [Auth::requireSuperAdmin(), Csrf::middleware(...)]);
-
-// Firewall zones (named groups of CIDRs; superadmin only).
-$router->post('/system/firewall/zones/save', [ZoneController::class, 'save'], [Auth::requireSuperAdmin(), Csrf::middleware(...)]);
-$router->post('/system/firewall/zones/delete', [ZoneController::class, 'delete'], [Auth::requireSuperAdmin(), Csrf::middleware(...)]);
-$router->post('/system/firewall/zones/apply', [ZoneController::class, 'applyZone'], [Auth::requireSuperAdmin(), Csrf::middleware(...)]);
 
 // Profile (any logged-in user)
 $router->get('/profile', [AuthController::class, 'profile'], $auth);

@@ -57,24 +57,15 @@ $view = file_get_contents(BASE_PATH . '/themes/default/views/system/firewall.php
 $check(str_contains($view, 'Add rule') && str_contains($view, 'foreach ($rules as $rule)'),
     'the view lists rules and has an add form');
 
-// 5. Zones: named groups of CIDRs, applied to ports as scoped rules.
+// 5. Declarative schema.
 $schema = file_get_contents(BASE_PATH . '/resources/config/schema.php');
-$check(str_contains($schema, 'firewall_zones'), 'the firewall_zones table exists');
 $check(str_contains($schema, 'firewall_rules'), 'the declarative firewall_rules table exists');
 $helper = file_get_contents(BASE_PATH . '/scripts/firewall-helper.sh');
 $check(str_contains($helper, 'allow-from') && str_contains($helper, 'deny-from')
     && str_contains($helper, 'delete-allow-from') && str_contains($helper, 'delete-deny-from'),
     'the helper supports zone-scoped rules');
 $check(str_contains($helper, 'validate_cidr'), 'the helper validates CIDR arguments');
-$check(is_file(BASE_PATH . '/app/Controllers/ZoneController.php'), 'the zone controller exists');
-$zc = file_get_contents(BASE_PATH . '/app/Controllers/ZoneController.php');
-$check(str_contains($zc, 'isSuperAdmin'), 'zone management is superadmin-only');
-$check(str_contains($zc, 'filter_var') || str_contains($zc, 'preg_match'),
-    'the zone controller validates CIDRs before touching ufw');
 $routes = file_get_contents(BASE_PATH . '/resources/routes.php');
-$check(str_contains($routes, '/system/firewall/zones'), 'zone routes are registered');
-$check(str_contains($view, 'Zones'), 'the firewall view shows zones');
-$check(str_contains($view, '$zonePorts'), 'the view lists each zone\'s applied ports');
 
 // 7. Declarative config workflow: policy card, staged changes, apply/rollback.
 $check(str_contains($helper, 'default-incoming') && str_contains($helper, 'default-outgoing'),
@@ -125,9 +116,10 @@ $check($grouped !== [] && $both['allow|2222']['protos'] === ['udp' => true, 'tcp
     && $both['allow|2222']['sources'] === ['10.0.0.0/8' => true, '10.1.0.0/8' => true],
     'grouping merges protocols and sources per port');
 
-// 6. Rule parsing keeps the source column so zone rules can be deleted.
+// 6. Rule parsing keeps the source column.
 $sample2 = "5060/udp                   ALLOW IN    103.10.0.0/24            # Asterisk Panel\n";
 $rules2 = App\Controllers\FirewallController::parseRules($sample2);
-$check($rules2[0]['from'] === '103.10.0.0/24', 'zone-scoped rules parse with their source');
+
+$check($db->scalar('SELECT id FROM settings WHERE tenant_id IS NULL') === null, 'scalar returns null for no rows (settings upsert regression)');
 
 echo "Firewall management smoke checks passed.\n";

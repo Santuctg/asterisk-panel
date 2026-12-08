@@ -30,17 +30,6 @@ final class FirewallController extends BaseController
         $desired = self::desiredEntries($rules);
         $diff = self::diffRules($desired, $live);
         $editId = $request->int('edit', 0);
-        $zoneEditId = $request->int('zoneedit', 0);
-        $zones = $db->all('SELECT * FROM firewall_zones ORDER BY name');
-        // Ports currently opened/blocked per zone, for the zone table.
-        $zonePorts = [];
-        foreach ($zones as $zone) {
-            $cidrs = array_values(array_filter(preg_split('/\R/', (string) $zone['cidrs']) ?: []));
-            $zonePorts[(int) $zone['id']] = array_values(array_filter(
-                self::parseRules((string) $status),
-                static fn (array $r): bool => in_array($r['from'], $cidrs, true)
-            ));
-        }
         return $this->view('system/firewall', [
             'status'  => $status,
             'error'   => $error,
@@ -57,7 +46,6 @@ final class FirewallController extends BaseController
             'zones'   => $zones,
             'zonePorts' => $zonePorts,
             'editing' => $editId > 0 ? ($db->one('SELECT * FROM firewall_rules WHERE id = ?', [$editId]) ?? null) : null,
-            'editingZone' => $zoneEditId > 0 ? ($db->one('SELECT * FROM firewall_zones WHERE id = ?', [$zoneEditId]) ?? null) : null,
         ]);
     }
 
