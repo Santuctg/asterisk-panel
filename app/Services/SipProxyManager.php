@@ -18,6 +18,51 @@ use App\Services\Asterisk\SipPort;
 final class SipProxyManager
 {
     public const LISTEN_PORT = 5060;
+    /** Port offset for a tenant's internal Asterisk listener (auto-assigned). */
+    public const INTERNAL_BASE = 5070;
+
+    /**
+     * Internal Asterisk listener for a tenant: unique, never a proxy port.
+     * Stored in tenants.sip_port so ConfigGenerator keeps using it.
+     */
+    public static function internalPort(int $tenantId, ?int $assigned = null): int
+    {
+        if ($assigned !== null && $assigned > 0
+            && !in_array($assigned, self::proxyPorts(), true)) {
+            return $assigned;
+        }
+        $db = App::getInstance()->db();
+        $used = [];
+        try {
+            foreach ($db->all('SELECT sip_port FROM tenants WHERE sip_port IS NOT NULL') as $row) {
+                $used[] = (int) $row['sip_port'];
+            }
+        } catch (\Throwable) {
+            // Older schema: derive from the id.
+        }
+        $port = self::INTERNAL_BASE + $tenantId;
+        while (in_array($port, $used, true) || in_array($port, self::proxyPorts(), true)) {
+            $port++;
+        }
+        return $port;
+    }
+
+    /** Every port the proxy must listen on: the shared default + tenant web ports. */
+    public static function proxyPorts(): array
+    {
+        $ports = [self::LISTEN_PORT];
+        try {
+            foreach (App::getInstance()->db()->all('SELECT DISTINCT sip_port FROM tenants WHERE sip_port IS NOT NULL AND enabled = 1') as $row) {
+                $port = (int) $row['sip_port'];
+                if ($port > 0 && !in_array($port, $ports, true)) {
+                    $ports[] = $port;
+                }
+            }
+        } catch (\Throwable) {
+            // Older schema: just the default listener.
+        }
+        return $ports;
+    }
 
     /**
      * @return array<string, array{tenant_id: int, port: int, instance: string}>
@@ -62,9 +107,13 @@ final class SipProxyManager
             if ($instance->isLegacy()) {
                 continue;
             }
-            $port = SipPort::valid((string) ($row['sip_port'] ?? ''))
-                ? (int) $row['sip_port']
-                : SipPort::configured();
+            $port = (int) ($row['sip_port'] ?? 0);
+            // A port assigned in the web is a PROXY listener, not an Asterisk
+            // port: the instance must use a unique internal port instead.
+            $internal = self::internalPort((int) $row['id'], $port === self::LISTEN_PORT ? null : null);
+            if (in_array($port, self::proxyPorts(), true) && $port !== $internal) {
+                $port = $internal;
+            }
             $routes[$domain] = [
                 'tenant_id' => (int) $row['id'],
                 'port'      => $port,
@@ -97,9 +146,15 @@ final class SipProxyManager
         return $out;
     }
 
-    /** Full kamailio.cfg: shared listener + generated tenant route table. */
+    /** Full kamailio.cfg: listeners on every proxy port + generated tenant route table. */
     public static function kamailioConfig(string $routes): string
     {
+        $listeners = ['listen=udp:0.0.0.0:' . self::LISTEN_PORT];
+        foreach (array_diff(self::proxyPorts(), [self::LISTEN_PORT]) as $port) {
+            $listeners[] = "listen=udp:0.0.0.0:{$port}";
+        }
+        $listenBlock = implode("\n", $listeners);
+
         // Turn the generated "domain => port" lines into fail-closed branches.
         $branches = [];
         foreach (preg_split('/\R/', $routes) ?: [] as $line) {
@@ -124,7 +179,7 @@ final class SipProxyManager
 debug=2
 memdbg=4
 log_stderror=no
-listen=udp:0.0.0.0:5060
+{$listenBlock}
 port=5060
 mhomed=0
 

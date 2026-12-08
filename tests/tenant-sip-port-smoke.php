@@ -64,8 +64,8 @@ $check(!str_contains($disabledPorts, '[panel-transport-tcp-5080]'),
 
 $device = ['tenant_id' => $a, 'mac' => '001565aabbcc', 'vendor' => 'generic', 'model' => '', 'extension_id' => $extA, 'description' => 'Desk'];
 $body = (new App\Services\ProvisioningService())->render($device)['body'];
-$check(str_contains($body, 'sip_port=' . App\Services\SipProxyManager::LISTEN_PORT),
-    'provisioning hands every phone the shared proxy port');
+$check(str_contains($body, 'sip_port=5070'),
+    'provisioning hands phones the tenant web port');
 
 $schema = file_get_contents(BASE_PATH . '/resources/config/schema.php');
 $check(str_contains($schema, 'sip_port') && str_contains($schema, 'sip_tcp_port') && str_contains($schema, 'sip_tls_port'), 'tenant schema carries sip_port, sip_tcp_port and sip_tls_port');
@@ -89,9 +89,11 @@ $check(str_contains($rolesView, 'tenant_sip_port.manage'), 'role editor lists th
 $appJs = file_get_contents(BASE_PATH . '/public/assets/js/app.js');
 $check(str_contains($appJs, 'data-transport-clear'), 'shared transport toggles still clear their port on submit');
 
-// A tenant SIP port must never collide with another tenant.
+// Sharing web ports across tenants is the multiport proxy model; the RTP
+// range is still rejected.
 $controllerCode = file_get_contents(BASE_PATH . '/app/Controllers/SystemController.php');
-$check(str_contains($controllerCode, 'already in use by another tenant'),
-    'saving a colliding SIP port is rejected with a clear error');
+$check(str_contains($controllerCode, 'SIP ports must be 1024')
+    && !str_contains($controllerCode, 'already in use by another tenant'),
+    'tenant web ports may be shared; only invalid ports are rejected');
 
 echo "Tenant SIP port smoke checks passed.\n";

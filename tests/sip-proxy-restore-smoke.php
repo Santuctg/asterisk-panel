@@ -19,13 +19,13 @@ $check(defined('App\Services\SipProxyManager::LISTEN_PORT')
 $check(is_file(BASE_PATH . '/scripts/install-sip-proxy.sh'),
     'the proxy installer exists');
 $provisioning = file_get_contents(BASE_PATH . '/app/Services/ProvisioningService.php');
-$check(str_contains($provisioning, 'SipProxyManager::LISTEN_PORT'),
-    'provisioning hands every phone the shared port');
+$check(str_contains($provisioning, 'tenantPort'),
+    'provisioning hands every phone the tenant web port');
 $applier = file_get_contents(BASE_PATH . '/app/Services/Asterisk/ConfigApplier.php');
 $check(str_contains($applier, 'SipProxyManager'),
     'apply-config regenerates proxy routes');
 $systemController = file_get_contents(BASE_PATH . '/app/Controllers/SystemController.php');
-$check(str_contains($systemController, 'shared phone port'),
-    'the proxy port cannot be assigned to a single tenant');
+$check(str_contains($systemController, 'multiport SIP proxy'),
+    'the multiport proxy model is documented in the save path');
 
 echo "SIP proxy restore smoke checks passed.\n";

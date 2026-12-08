@@ -149,9 +149,9 @@ final class ProvisioningService
             'DOMAIN'       => $sipHost,
             'SIP_SERVER'   => $sipHost,
             // Phones register on the shared proxy port; trunks keep direct ports.
-            // Phones authenticate on the shared proxy port; each tenant's
-            // own port stays internal (the proxy routes to it).
-            'SIP_PORT'     => SipProxyManager::LISTEN_PORT,
+            // Phones authenticate on the tenant's web-set port (the proxy
+            // listens on every assigned port; several tenants may share one).
+            'SIP_PORT'     => \App\Services\Asterisk\SipPort::tenantPort((int) ($d['tenant_id'] ?? $e['tenant_id'] ?? 0) ?: null),
             'PROXY'        => $sipHost,
             'REGISTRAR'    => $sipHost,
             'NAME'         => $e['name'] ?? ($d['description'] ?? 'Phone'),

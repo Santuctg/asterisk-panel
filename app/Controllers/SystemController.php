@@ -334,25 +334,10 @@ final class SystemController extends BaseController
                         Flash::error('SIP ports must be 1024–65535, excluding the RTP range 10000–20000.');
                         return Response::redirect('/system/settings');
                     }
-                    // Any port may be assigned to any tenant individually;
-                    // only colliding with another tenant is rejected below.
-                    if ($value !== '') {
-                        $clash = (int) $this->db()->scalar(
-                            "SELECT COUNT(*) FROM tenants WHERE id <> ? AND sip_port = ? AND sip_port IS NOT NULL",
-                            [$tid, (int) $value]
-                        );
-                        if ($clash > 0) {
-                            Flash::error("Port {$value} is already in use by another tenant. Each tenant needs a unique port.");
-                            return Response::redirect('/system/settings');
-                        }
-                        // With the SIP proxy, phones all use the proxy port;
-                        // the tenant port is internal and must be unique per
-                        // tenant, and must differ from the proxy port.
-                        if ((int) $value === \App\Services\SipProxyManager::LISTEN_PORT) {
-                            Flash::error("Port {$value} is the shared phone port used by every tenant's phones. Assign this tenant a different internal port.");
-                            return Response::redirect('/system/settings');
-                        }
-                    }
+                    // With the multiport SIP proxy, several tenants may share
+                    // the same web port - it becomes a proxy listener for all
+                    // of them. No uniqueness check is needed; the proxy only
+                    // requires the RTP-range/validity rules above.
                     if ($protocol === 'udp') {
                         // The tenants.sip_port column is the single source of truth.
                         $this->db()->run('DELETE FROM settings WHERE tenant_id = ? AND `key` = ?', [$tid, $portKey]);
