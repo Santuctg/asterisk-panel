@@ -93,6 +93,8 @@ $check(str_contains($view, 'Default incoming') && str_contains($view, 'Default o
     && str_contains($view, 'Preview') && str_contains($view, 'Validate')
     && str_contains($view, 'Rollback'),
     'the view has the policy card and staged-change buttons');
+$check($fwRc->hasMethod('importLive'), 'the controller can import live UFW rules into the config');
+$check(str_contains($routes, '/system/firewall/import'), 'the import route is registered');
 $mig = file_get_contents(BASE_PATH . '/scripts/migrate.php');
 $check(str_contains($mig, 'firewall_rules'), 'migrate ensures and seeds firewall_rules');
 

@@ -237,6 +237,7 @@ $router->post('/system/firewall/rules/delete', [FirewallController::class, 'dele
 $router->post('/system/firewall/validate', [FirewallController::class, 'validate'], [Auth::requireSuperAdmin(), Csrf::middleware(...)]);
 $router->post('/system/firewall/apply', [FirewallController::class, 'applyChanges'], [Auth::requireSuperAdmin(), Csrf::middleware(...)]);
 $router->post('/system/firewall/rollback', [FirewallController::class, 'rollback'], [Auth::requireSuperAdmin(), Csrf::middleware(...)]);
+$router->post('/system/firewall/import', [FirewallController::class, 'importLive'], [Auth::requireSuperAdmin(), Csrf::middleware(...)]);
 
 // Firewall zones (named groups of CIDRs; superadmin only).
 $router->post('/system/firewall/zones/save', [ZoneController::class, 'save'], [Auth::requireSuperAdmin(), Csrf::middleware(...)]);

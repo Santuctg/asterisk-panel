@@ -261,6 +261,68 @@ final class FirewallController extends BaseController
         return Response::redirect('/system/firewall');
     }
 
+    /** Replace the config with the current live UFW rules (grouped per port). */
+    public function importLive(Request $request): Response
+    {
+        if (!$this->app->auth()->isSuperAdmin()) {
+            return Response::text('Forbidden', 403);
+        }
+        [$status, $error] = Ufw::run('status');
+        if ($error !== null) {
+            Flash::error('Cannot read UFW: ' . $error);
+            return Response::redirect('/system/firewall');
+        }
+        $live = self::liveEntries(self::parseRules((string) $status));
+        // Group by action+port: merge protocols (both) and sources per row,
+        // matching the PURPOSE/ACTION/PORT/SOURCE table layout.
+        $groups = [];
+        foreach ($live as $e) {
+            $g = $groups[$e['action'] . '|' . $e['port']] ??= [
+                'action' => $e['action'], 'port' => $e['port'], 'protos' => [], 'sources' => [],
+            ];
+            $g['protos'][$e['proto']] = true;
+            if ($e['from'] !== '') { $g['sources'][$e['from']] = true; }
+        }
+        ksort($groups);
+        $db = $this->app->db();
+        $db->exec('DELETE FROM firewall_rules');
+        $imported = [];
+        foreach ($groups as $g) {
+            $protos = array_keys($g['protos']);
+            $proto = count($protos) === 2 ? 'both' : ($protos[0] ?? 'udp');
+            $sources = array_keys($g['sources']);
+            $row = [
+                'purpose' => self::guessPurpose($g['port']),
+                'action' => $g['action'], 'proto' => $proto, 'port' => $g['port'],
+                'sources' => implode("\n", $sources),
+                'comment' => 'imported from live UFW',
+                'created_at' => date('Y-m-d H:i:s'),
+            ];
+            $db->insert('firewall_rules', $row);
+            $imported = array_merge($imported, self::desiredEntries([$row]));
+        }
+        $db->insert('settings', [
+            'tenant_id' => null, 'key' => 'fw_last_applied',
+            'value' => json_encode($imported), 'created_at' => date('Y-m-d H:i:s'),
+        ]);
+        $this->bumpRevision($db);
+        Flash::success('Imported ' . count($groups) . ' rule(s) from live UFW into the config.');
+        return Response::redirect('/system/firewall');
+    }
+
+    /** Guess a purpose label for an imported port. */
+    private static function guessPurpose(string $port): string
+    {
+        return match (true) {
+            in_array($port, ['22', '2222'], true) => 'ssh',
+            in_array($port, ['80', '443'], true) => 'web',
+            $port === (string) \App\Services\SipProxyManager::LISTEN_PORT() => 'sip',
+            str_contains($port, ':')
+                && (int) explode(':', $port)[0] === (int) \App\Core\Config::get('asterisk.rtp_start', 10000) => 'rtp',
+            default => 'custom',
+        };
+    }
+
     /** Config entries from declarative rows ("both" expands to udp + tcp). */
     public static function desiredEntries(array $rules): array
     {

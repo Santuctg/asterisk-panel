@@ -58,6 +58,7 @@ $pending = count($diff['add']) + count($diff['remove']);
     <div class="card-body" style="display:flex;align-items:center;gap:12px;flex-wrap:wrap">
         <span class="muted">#<?= (int) $revision ?> &middot; <?= $pending > 0 ? '<strong>' . $pending . ' pending change(s)</strong>' : 'in sync' ?></span>
         <span style="flex:1"></span>
+        <form method="post" action="/system/firewall/import" style="display:inline"><?= csrf() ?><button class="btn" data-confirm-btn="Replace the config with the current live UFW rules? Staged edits are lost.">Import from live</button></form>
         <a class="btn <?= $pending > 0 ? '' : 'btn-outline' ?>" href="/system/firewall?preview=1">Preview</a>
         <form method="post" action="/system/firewall/validate" style="display:inline"><?= csrf() ?><button class="btn">Validate</button></form>
         <form method="post" action="/system/firewall/apply" style="display:inline"><?= csrf() ?><button class="btn btn-primary" data-confirm-btn="Apply all pending firewall changes now?" <?= $pending === 0 ? 'disabled' : '' ?>>Apply</button></form>
