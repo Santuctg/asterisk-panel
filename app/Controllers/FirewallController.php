@@ -73,9 +73,22 @@ final class FirewallController extends BaseController
             [, $err] = Ufw::run($wantActive ? 'enable' : 'disable');
             $error = $err;
         }
+        // Push the default policies to UFW when they differ from live.
+        $policyError = null;
+        if (preg_match('/Default:\s+(\S+)\s+\(incoming\),\s+(\S+)\s+\(outgoing\)/', (string) $status, $m)) {
+            if ($m[1] !== $incoming) {
+                [, $err] = Ufw::run('default-incoming', [$incoming]);
+                $policyError = $err;
+            }
+            if ($m[2] !== $outgoing) {
+                [, $err] = Ufw::run('default-outgoing', [$outgoing]);
+                $policyError = $policyError ?? $err;
+            }
+        }
+        $error = $error ?? $policyError;
         $error === null
             ? Flash::success('Firewall policy saved: incoming ' . $incoming . ', outgoing ' . $outgoing . ', UFW ' . ($wantActive ? 'enabled' : 'disabled') . '.')
-            : Flash::error('Policy saved but UFW state change failed: ' . $error);
+            : Flash::error('Policy saved but UFW change failed: ' . $error);
         return Response::redirect('/system/firewall');
     }
 

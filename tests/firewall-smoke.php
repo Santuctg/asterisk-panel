@@ -70,6 +70,8 @@ $routes = file_get_contents(BASE_PATH . '/resources/routes.php');
 // 7. Declarative config workflow: policy card, staged changes, apply/rollback.
 $check(str_contains($helper, 'default-incoming') && str_contains($helper, 'default-outgoing'),
     'the helper can set UFW default policies');
+$check(str_contains($controller, "Ufw::run('default-incoming'") && str_contains($controller, "Ufw::run('default-outgoing'"),
+    'savePolicy applies the defaults to UFW when they differ');
 $fwRc = new ReflectionClass(App\Controllers\FirewallController::class);
 foreach (['savePolicy', 'saveRule', 'deleteRule', 'applyChanges', 'rollback', 'diffRules'] as $m) {
     $check($fwRc->hasMethod($m), 'the firewall controller has ' . $m . '()');
