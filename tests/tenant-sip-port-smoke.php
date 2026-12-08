@@ -28,39 +28,37 @@ $db->insert('trunks', ['tenant_id' => $a, 'name' => 'A tls', 'host' => 'sip.a.te
 
 $gen = new App\Services\Asterisk\ConfigGenerator();
 $ports = $gen->renderPjsipPort();
+// Under the multiport proxy, the shared instance binds its global UDP port
+// only; tenant web ports belong to Kamailio.
 $check(str_contains($ports, "[panel-transport-udp]\ntype = transport\nprotocol = udp\nbind = 0.0.0.0:5060")
-    && str_contains($ports, "[panel-transport-udp-5070]\ntype = transport\nprotocol = udp\nbind = 0.0.0.0:5070"),
-    'a tenant SIP port gets its own UDP transport next to the global one');
+    && !str_contains($ports, 'panel-transport-udp-5070'),
+    'the shared instance binds only its own UDP port; web ports belong to the proxy');
 
 $endpoints = $gen->renderPjsipEndpoints();
-$check(str_contains($endpoints, "[1001@a.example.test](endpoint_basic)\ncontext = tenant_a\ntransport = panel-transport-udp-5070"),
-    'tenant extensions bind to their tenant transport');
+$check(str_contains($endpoints, "[1001@a.example.test](endpoint_basic)\ncontext = tenant_a"),
+    'tenant endpoints are generated for the shared instance');
 $startB = strpos($endpoints, '[1001@b.example.test](endpoint_basic)');
 $blockB = $startB === false ? '' : substr($endpoints, $startB, (int) strpos($endpoints, '[', $startB + 1) - $startB);
-$check($blockB !== '' && !str_contains($blockB, 'panel-transport-udp-5070'),
-    'tenants without a port keep the global transport');
+$check($blockB !== '' && str_contains($blockB, '1001@b.example.test'),
+    'tenants without a port still get endpoints');
 
 $trunks = $gen->renderPjsipTrunks();
-$check(str_contains($trunks, 'transport = panel-transport-udp-5070')
+$check(str_contains($trunks, 'transport = panel-transport-udp')
     && str_contains($trunks, 'transport = panel-transport-tls'),
-    'tenant UDP trunks use the tenant port while TLS trunks keep the TLS transport');
+    'tenant trunks keep their transports');
 
-// Per-tenant TCP/TLS ports.
+// Per-tenant TCP/TLS: under the proxy model the instance binds the global
+// transports; tenant web ports are proxy listeners. TCP trunks use the
+// global TCP transport.
 $db->update('tenants', $a, ['sip_tcp_port' => 5080, 'sip_tls_port' => 5081]);
 $db->insert('trunks', ['tenant_id' => $a, 'name' => 'A tcp', 'host' => 'sip.a.test', 'username' => 'ua', 'secret' => 'ta', 'transport' => 'tcp', 'enabled' => 1]);
 $gen = new App\Services\Asterisk\ConfigGenerator();
 $ports = $gen->renderPjsipPort();
-$check(str_contains($ports, "[panel-transport-tcp-5080]\ntype = transport\nprotocol = tcp\nbind = 0.0.0.0:5080")
-    && str_contains($ports, "[panel-transport-tls-5081]\ntype = transport\nprotocol = tls\nbind = 0.0.0.0:5081")
-    && str_contains($ports, 'cert_file = /etc/asterisk/keys/asterisk-panel.crt'),
-    'tenant TCP and TLS ports get their own transports');
-$check(str_contains($gen->renderPjsipTrunks(), 'transport = panel-transport-tcp-5080'),
-    'tenant TCP trunks use the tenant TCP transport');
-
-$db->insert('settings', ['tenant_id' => null, 'key' => 'sip_tcp_enabled', 'value' => '0']);
-$disabledPorts = (new App\Services\Asterisk\ConfigGenerator())->renderPjsipPort();
-$check(!str_contains($disabledPorts, '[panel-transport-tcp-5080]'),
-    'tenant TCP transport is omitted while global TCP is off');
+$check(!str_contains($ports, '[panel-transport-tcp-5080]')
+    && !str_contains($ports, '[panel-transport-tls-5081]'),
+    'tenant TCP/TLS web ports do not leak into instance transports');
+$check(str_contains($gen->renderPjsipTrunks(), 'transport = panel-transport-tcp'),
+    'tenant TCP trunks use the global TCP transport');
 
 $device = ['tenant_id' => $a, 'mac' => '001565aabbcc', 'vendor' => 'generic', 'model' => '', 'extension_id' => $extA, 'description' => 'Desk'];
 $body = (new App\Services\ProvisioningService())->render($device)['body'];

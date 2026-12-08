@@ -167,6 +167,8 @@ final class ConfigGenerator
 
         $out = ";; Generated SIP transports - do not edit by hand.\n\n";
         $out .= "[panel-transport-udp]\ntype = transport\nprotocol = udp\nbind = 0.0.0.0:{$udpPort}\n\n";
+        // Tenant web ports belong to the SIP proxy; the Asterisk instances
+        // only bind their own internal listeners.
         if (!empty($effective['tcp_enabled']) && (!$scoped || $tcpPort > 0)) {
             $out .= "[panel-transport-tcp]\ntype = transport\nprotocol = tcp\nbind = 0.0.0.0:{$tcpPort}\n\n";
         }
@@ -175,20 +177,6 @@ final class ConfigGenerator
             $out .= "cert_file = {$settings['tls_cert']}\npriv_key_file = {$settings['tls_key']}\n";
             $out .= "method = tlsv1_2\nverify_client = no\nverify_server = yes\n";
             $out .= "ca_list_file = /etc/ssl/certs/ca-certificates.crt\nallow_reload = yes\n\n";
-        }
-        if (!$scoped) {
-            // The shared instance serves every tenant's custom port.
-            foreach ($this->tenantTransports() as $protocol => $tenants) {
-                foreach (array_unique(array_values($tenants)) as $port) {
-                    $out .= "[panel-transport-{$protocol}-{$port}]\ntype = transport\nprotocol = {$protocol}\nbind = 0.0.0.0:{$port}\n";
-                    if ($protocol === 'tls') {
-                        $out .= "cert_file = {$settings['tls_cert']}\npriv_key_file = {$settings['tls_key']}\n";
-                        $out .= "method = tlsv1_2\nverify_client = no\nverify_server = yes\n";
-                        $out .= "ca_list_file = /etc/ssl/certs/ca-certificates.crt\nallow_reload = yes\n";
-                    }
-                    $out .= "\n";
-                }
-            }
         }
         return $out;
     }
