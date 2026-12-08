@@ -319,6 +319,11 @@ if [[ -f /etc/asterisk/modules.conf ]] && ! grep -qE '^[[:space:]]*noload[[:spac
     cp -an /etc/asterisk/modules.conf /etc/asterisk/modules.conf.pre-panel-iax
     sed -i '/^autoload=yes/a noload => chan_iax2.so' /etc/asterisk/modules.conf
 fi
+# chan_sip also binds UDP 5060 by default and would fight the PJSIP transport.
+if [[ -f /etc/asterisk/modules.conf ]] && ! grep -qE '^[[:space:]]*noload[[:space:]]*=>[[:space:]]*chan_sip\.so' /etc/asterisk/modules.conf; then
+    cp -an /etc/asterisk/modules.conf /etc/asterisk/modules.conf.pre-panel-chansip
+    sed -i '/^autoload=yes/a noload => chan_sip.so' /etc/asterisk/modules.conf
+fi
 # Ubuntu ships multiple mutually exclusive voicemail storage modules. Keep the
 # IMAP variant and prevent the plain/ODBC variants from stealing VM_INFO during
 # autoload, which otherwise leaves Voicemail() and VoicemailMain() unregistered.
