@@ -7,6 +7,7 @@ namespace App\Services;
 use App\Core\App;
 use App\Core\Config;
 use App\Services\Asterisk\SipPort;
+use App\Services\SipProxyManager;
 use App\Support\Str;
 
 /**
@@ -149,9 +150,8 @@ final class ProvisioningService
             'DOMAIN'       => $sipHost,
             'SIP_SERVER'   => $sipHost,
             // Phones register on the shared proxy port; trunks keep direct ports.
-            // Phones authenticate on the tenant's web-set port (the proxy
-            // listens on every assigned port; several tenants may share one).
-            'SIP_PORT'     => \App\Services\Asterisk\SipPort::tenantPort((int) ($d['tenant_id'] ?? $e['tenant_id'] ?? 0) ?: null),
+            // Every phone authenticates on the single global SIP port.
+            'SIP_PORT'     => SipProxyManager::LISTEN_PORT,
             'PROXY'        => $sipHost,
             'REGISTRAR'    => $sipHost,
             'NAME'         => $e['name'] ?? ($d['description'] ?? 'Phone'),

@@ -265,20 +265,15 @@ final class SystemController extends BaseController
     {
         $tid = $this->tenantId();
         $settings = $this->loadSettings($tid);
-        $sipTenant = null;
-        $sipTransports = null;
         if ($tid) {
-            $tenantRow = $this->db()->one('SELECT id, name, timezone FROM tenants WHERE id = ?', [$tid]);
+            $tenantRow = $this->db()->one('SELECT timezone FROM tenants WHERE id = ?', [$tid]);
             $settings['timezone'] = \normalize_timezone(is_string($tenantRow['timezone'] ?? null) ? $tenantRow['timezone'] : null, 'UTC');
-            $sipTenant = $tenantRow;
-            $sipTransports = \App\Services\Asterisk\SipPort::forTenant($tid);
         }
 
         return $this->view('system/settings', [
             'settings' => $settings,
             'sipPort'  => \App\Services\Asterisk\SipPort::configured(),
-            'sipTransports' => $sipTransports,
-            'sipTenant' => $sipTenant,
+            'sipTransports' => \App\Services\Asterisk\SipPort::settings(),
             'ami'      => [
                 'host'     => config('asterisk.ami.host', '127.0.0.1'),
                 'port'     => config('asterisk.ami.port', 5038),
@@ -319,65 +314,19 @@ final class SystemController extends BaseController
         }
         if ($tid) {
             $this->db()->update('tenants', $tid, ['timezone' => $timezone, 'updated_at' => date('Y-m-d H:i:s')]);
-            if ($this->app->auth()->can('tenant_sip_port.manage')) {
-                $ports = [];
-                $tcpPort = null;
-                $tlsPort = null;
-                $udpPort = null;
-                foreach (['udp' => 'sip_udp_port', 'tcp' => 'sip_tcp_port', 'tls' => 'sip_tls_port'] as $protocol => $portKey) {
-                    $enabled = $request->bool("sip_{$protocol}_enabled", true);
-                    $value = trim($request->str("sip_{$protocol}_port"));
-                    if ($protocol !== 'udp') {
-                        $ports["sip_{$protocol}_enabled"] = $enabled ? '1' : '0';
-                    }
-                    if ($value !== '' && !\App\Services\Asterisk\SipPort::valid($value)) {
-                        Flash::error('SIP ports must be 1024–65535, excluding the RTP range 10000–20000.');
-                        return Response::redirect('/system/settings');
-                    }
-                    // With the multiport SIP proxy, several tenants may share
-                    // the same web port - it becomes a proxy listener for all
-                    // of them. No uniqueness check is needed; the proxy only
-                    // requires the RTP-range/validity rules above.
-                    if ($protocol === 'udp') {
-                        // The tenants.sip_port column is the single source of truth.
-                        $this->db()->run('DELETE FROM settings WHERE tenant_id = ? AND `key` = ?', [$tid, $portKey]);
-                        $udpPort = $value === '' ? null : (int) $value;
-                        continue;
-                    }
-                    if ($protocol === 'tcp') { $tcpPort = $value === '' ? null : (int) $value; }
-                    if ($protocol === 'tls') { $tlsPort = $value === '' ? null : (int) $value; }
-                    if ($value === '') {
-                        // Empty means inherit the global default: remove overrides.
-                        $this->db()->run('DELETE FROM settings WHERE tenant_id = ? AND `key` = ?', [$tid, $portKey]);
-                        $this->db()->run('DELETE FROM settings WHERE tenant_id = ? AND `key` = ?', [$tid, "sip_{$protocol}_enabled"]);
-                        continue;
-                    }
-                    $ports[$portKey] = $value;
-                }
-                if ($tcpPort !== null && $tlsPort !== null && $tcpPort === $tlsPort) {
-                    Flash::error('SIP TCP and TLS must use different ports.');
-                    return Response::redirect('/system/settings');
-                }
-                // UDP: write the authoritative column. Empty = inherit global.
-                $this->db()->run('UPDATE tenants SET sip_port = ?, updated_at = ? WHERE id = ?', [$udpPort, date('Y-m-d H:i:s'), $tid]);
-                foreach ($ports as $key => $value) {
-                    $existing = $this->db()->one(
-                        'SELECT id FROM settings WHERE tenant_id = ? AND `key` = ? ORDER BY id DESC LIMIT 1', [$tid, $key]
-                    );
-                    if ($existing) {
-                        $this->db()->update('settings', (int) $existing['id'], ['value' => (string) $value, 'updated_at' => date('Y-m-d H:i:s')]);
-                    } else {
-                        $this->db()->insert('settings', ['tenant_id' => $tid, 'key' => $key, 'value' => (string) $value, 'created_at' => date('Y-m-d H:i:s')]);
-                    }
-                }
-            }
         } else {
             $this->saveGlobalSetting('timezone', $timezone);
         }
         date_default_timezone_set($timezone);
-        $sipPort = null;
+        // SIP transports are global: one phone port for every tenant, and the
+        // TCP/TLS transports apply system-wide.
         if ($this->app->auth()->isSuperAdmin()) {
-            $sipPort = $request->str('sip_udp_port', (string) SipPort::DEFAULT);
+            $sipPort = $request->str('sip_udp_port', (string) \App\Services\SipProxyManager::LISTEN_PORT);
+            // The phone port is fixed by the proxy; only TCP/TLS are saved.
+            if ((int) $sipPort !== \App\Services\SipProxyManager::LISTEN_PORT) {
+                Flash::error('SIP UDP port is fixed at ' . \App\Services\SipProxyManager::LISTEN_PORT . ' - the shared port every phone uses.');
+                return Response::redirect('/system/settings');
+            }
             $tcpPort = $request->str('sip_tcp_port', (string) SipPort::TCP_DEFAULT);
             $tlsPort = $request->str('sip_tls_port', (string) SipPort::TLS_DEFAULT);
             if (!SipPort::valid($sipPort) || !SipPort::valid($tcpPort) || !SipPort::valid($tlsPort)) {
@@ -395,7 +344,7 @@ final class SystemController extends BaseController
                 Flash::error('A SIP trunk still uses the transport you are trying to disable. Change that trunk first.');
                 return Response::redirect('/system/settings');
             }
-            $this->saveGlobalSetting('sip_udp_port', $sipPort);
+            $this->saveGlobalSetting('sip_udp_port', (string) \App\Services\SipProxyManager::LISTEN_PORT);
             $this->saveGlobalSetting('sip_tcp_enabled', $tcpEnabled ? '1' : '0');
             $this->saveGlobalSetting('sip_tcp_port', $tcpPort);
             $this->saveGlobalSetting('sip_tls_enabled', $tlsEnabled ? '1' : '0');

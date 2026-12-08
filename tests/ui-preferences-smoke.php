@@ -90,8 +90,7 @@ $checks = [
         && str_contains($routesView, "field_select('transport'"), 'settings remove outbound caller ID and expose TCP/TLS listeners plus per-trunk transport'],
     [str_contains($settingsView, "'sip_tcp_enabled'")
         && str_contains($settingsView, "'sip_tls_enabled'")
-        && str_contains($settingsView, "'sip_tcp_enabled'") && str_contains($settingsView, "'sip_tls_enabled'")
-        && str_contains($settingsView, 'data-port-for='), 'SIP TCP and TLS use explicit On and Off selectors bound to their ports'],
+        && str_contains($settingsView, 'data-transport-toggle='), 'SIP TCP and TLS use explicit On and Off selectors bound to their ports'],
     [str_contains($appJs, "document.querySelectorAll('[data-transport-toggle]')")
         && str_contains($appJs, 'target.disabled = disabled') && str_contains($appJs, "closest('.field')")
         && str_contains($appJs, "form.addEventListener('submit'") && str_contains($css, '.field.transport-disabled'),

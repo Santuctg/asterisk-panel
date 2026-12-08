@@ -50,6 +50,6 @@ $check(str_contains($cfg, 'listen=udp:0.0.0.0:5060') && str_contains($cfg, 'list
 // Provisioning gives phones the tenant's WEB port.
 $device = ['tenant_id' => $a, 'mac' => '001565aabbcc', 'vendor' => 'generic', 'model' => '', 'extension_id' => $db->insert('extensions', ['tenant_id' => $a, 'extension' => '1001', 'name' => 'X', 'secret' => 's', 'enabled' => 1]), 'description' => ''];
 $body = (new App\Services\ProvisioningService())->render($device)['body'];
-$check(str_contains($body, 'sip_port=3400'), 'provisioning hands phones the tenant web port');
+$check(str_contains($body, 'sip_port=5060'), 'provisioning hands phones the global port');
 
 echo "Multiport proxy smoke checks passed.\n";

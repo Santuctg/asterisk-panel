@@ -62,8 +62,8 @@ $check(str_contains($gen->renderPjsipTrunks(), 'transport = panel-transport-tcp'
 
 $device = ['tenant_id' => $a, 'mac' => '001565aabbcc', 'vendor' => 'generic', 'model' => '', 'extension_id' => $extA, 'description' => 'Desk'];
 $body = (new App\Services\ProvisioningService())->render($device)['body'];
-$check(str_contains($body, 'sip_port=5070'),
-    'provisioning hands phones the tenant web port');
+$check(str_contains($body, 'sip_port=5060'),
+    'provisioning hands phones the global port');
 
 $schema = file_get_contents(BASE_PATH . '/resources/config/schema.php');
 $check(str_contains($schema, 'sip_port') && str_contains($schema, 'sip_tcp_port') && str_contains($schema, 'sip_tls_port'), 'tenant schema carries sip_port, sip_tcp_port and sip_tls_port');

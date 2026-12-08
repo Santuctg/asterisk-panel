@@ -20,41 +20,42 @@ $s = static fn (string $k, string $d = '') => $settings[$k] ?? $d;
 <form method="post" action="/system/settings" enctype="multipart/form-data">
     <?= csrf() ?>
 
-<?php if (!empty($sipTransports) && !empty($sipTenant)): ?>
+<?php if (!empty($sipTransports)): ?>
 <div class="card" id="sip-transports">
-    <div class="card-head"><h2>SIP transports — <?= e($sipTenant['name']) ?></h2></div>
+    <div class="card-head"><h2>SIP transports</h2></div>
     <div class="card-body">
         <div class="form-grid">
+            <div class="field">
+                <label>SIP UDP port (phones)</label>
+                <div><?= e((string) \App\Services\SipProxyManager::LISTEN_PORT) ?></div>
+                <span class="hint">Fixed. Every phone from every tenant registers on this port; the SIP proxy routes each by tenant domain.</span>
+            </div>
             <?php
             $sipFields = [
-                ['sip_udp_port', 'SIP UDP port', 'udp_port', 'Standard connectionless SIP transport.'],
                 ['sip_tcp_enabled', 'SIP TCP', 'tcp_enabled', 'Turn Off to stop TCP registrations.'],
                 ['sip_tcp_port', 'SIP TCP port', 'tcp_port', ''],
                 ['sip_tls_enabled', 'SIP TLS', 'tls_enabled', 'Turn Off to stop encrypted SIP signalling.'],
                 ['sip_tls_port', 'SIP TLS port', 'tls_port', 'TLS must use a different TCP port.'],
             ];
             foreach ($sipFields as [$name, $label, $key, $hint]):
-                $inherited = !empty($sipTransports['inherited'][$key]);
                 $value = $sipTransports[$key];
                 if ($key === 'tcp_enabled' || $key === 'tls_enabled') {
                     echo field_select($name, $label, ['1' => 'On', '0' => 'Off'], $value ? '1' : '0', [
-                        'attrs' => 'data-transport-toggle="' . ($key === 'tcp_enabled' ? 'sip_tcp_port' : 'sip_tls_port') . '" data-port-for="' . $name . '"',
-                        'hint' => $inherited ? 'Inherited from system defaults.' : $hint,
+        'attrs' => 'data-transport-toggle="' . ($key === 'tcp_enabled' ? 'sip_tcp_port' : 'sip_tls_port') . '"',
+                        'hint' => $hint,
                     ]);
                 } else {
                     echo field_text($name, $label, (string) $value, [
                         'type' => 'number', 'min' => 1024, 'max' => 65535,
-                        'hint' => $inherited ? 'Inherited from system defaults.' : $hint,
+                        'hint' => $hint,
                     ]);
                 }
             endforeach;
             ?>
         </div>
-        <p class="hint mt-3 mb-0">These settings apply to <strong><?= e($sipTenant['name']) ?></strong> only. Phones authenticate on the shared SIP port 5060 for every tenant; the port here is this tenant's internal Asterisk listener (must be unique per tenant). Global defaults are used for any value left unset. Ports require an Asterisk restart to rebind.</p>
+        <p class="hint mt-3 mb-0">One global setting for every tenant. Internal per-instance listeners are assigned automatically. Transport changes require an Asterisk restart to rebind.</p>
     </div>
 </div>
-<?php elseif (empty($sipTenant)): ?>
-        <p class="hint mt-3 mb-0">Select a tenant (top-right switcher) to manage SIP transports.</p>
 <?php endif; ?>
 
     <div class="card" id="panel-branding">
