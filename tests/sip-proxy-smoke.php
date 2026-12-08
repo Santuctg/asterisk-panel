@@ -39,6 +39,10 @@ $manager = new App\Services\SipProxyManager();
 $check(str_contains($manager->kamailioConfig($cfg), 'listen=udp:0.0.0.0:5060')
     && str_contains($manager->kamailioConfig($cfg), 'Route to tenant Asterisk'),
     'Kamailio listens on the shared port and routes by tenant domain');
+$check(!str_contains($manager->kamailioConfig($cfg), 'mi_fifo')
+    && str_contains($manager->kamailioConfig($cfg), 't_relay();')
+    && str_contains($manager->kamailioConfig($cfg), 'loadmodule "pv.so"'),
+    'Kamailio config uses modules and functions available in Ubuntu 24.04');
 $check(str_contains($manager->kamailioConfig($cfg), 'route[PANEL_TENANT]')
     && str_contains($manager->kamailioConfig($cfg), 'sl_send_reply("404"'),
     'unknown domains fail closed');

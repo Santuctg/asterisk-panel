@@ -113,9 +113,7 @@ loadmodule "sl.so"
 loadmodule "rr.so"
 loadmodule "maxfwd.so"
 loadmodule "textops.so"
-loadmodule "mi_fifo.so"
-
-modparam("mi_fifo", "fifo_name", "/run/kamailio/kamailio.fifo")
+loadmodule "pv.so"
 
 route {
     if (!mf_process_maxfwd_header("10")) {
@@ -132,19 +130,12 @@ route {
 
 # Route to tenant Asterisk by the domain in the Request-URI.
 route[PANEL_TENANT] {
+    # \$rd is already the Request-URI domain (no scheme, no user part).
     \$var(tenant_domain) = \$rd;
-    if (\$var(tenant_domain) =~ "^sip:[^@]+@(.*)") {
-        \$var(tenant_domain) = \$1;
-    } else if (\$var(tenant_domain) =~ "^sip:(.*)") {
-        \$var(tenant_domain) = \$1;
-    }
-    \$var(tenant_domain) = \$(subst;\$var(tenant_domain);;);
 
     # Generated domain -> instance-port table.
 {$chain}
-    if (!forward(\$du)) {
-        sl_send_reply("500", "Forwarding failed");
-    }
+    t_relay();
 }
 CFG;
     }

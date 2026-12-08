@@ -38,7 +38,7 @@ $s = static fn (string $k, string $d = '') => $settings[$k] ?? $d;
                 $value = $sipTransports[$key];
                 if ($key === 'tcp_enabled' || $key === 'tls_enabled') {
                     echo field_select($name, $label, ['1' => 'On', '0' => 'Off'], $value ? '1' : '0', [
-                        'attrs' => 'data-transport-toggle="' . ($key === 'tcp_enabled' ? 'sip_tcp_port' : 'sip_tls_port') . '"',
+                        'attrs' => 'data-transport-toggle="' . ($key === 'tcp_enabled' ? 'sip_tcp_port' : 'sip_tls_port') . '" data-port-for="' . $name . '"',
                         'hint' => $inherited ? 'Inherited from system defaults.' : $hint,
                     ]);
                 } else {
