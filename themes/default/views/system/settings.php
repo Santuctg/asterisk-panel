@@ -50,7 +50,7 @@ $s = static fn (string $k, string $d = '') => $settings[$k] ?? $d;
             endforeach;
             ?>
         </div>
-        <p class="hint mt-3 mb-0">These settings apply to <strong><?= e($sipTenant['name']) ?></strong> only. Phones authenticate on the shared port 5060 (the SIP proxy) regardless of these values; the port here is the tenant's internal Asterisk listener. Global defaults are used for any value left unset. Ports require an Asterisk restart to rebind.</p>
+        <p class="hint mt-3 mb-0">These settings apply to <strong><?= e($sipTenant['name']) ?></strong> only. Phones authenticate on the shared SIP port 5060 for every tenant; the port here is this tenant's internal Asterisk listener (must be unique per tenant). Global defaults are used for any value left unset. Ports require an Asterisk restart to rebind.</p>
     </div>
 </div>
 <?php elseif (empty($sipTenant)): ?>

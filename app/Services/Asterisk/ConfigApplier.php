@@ -6,6 +6,7 @@ namespace App\Services\Asterisk;
 
 use App\Core\App;
 use App\Core\Config;
+use App\Services\SipProxyManager;
 
 /**
  * Regenerates and reloads configuration for every Asterisk instance.
@@ -33,6 +34,14 @@ final class ConfigApplier
 
             $generator = new ConfigGenerator($instance);
             $files = $feature === 'all' ? $generator->generateAll() : $generator->generateFor($feature);
+
+            // Keep the shared SIP proxy's domain -> instance table current.
+            try {
+                @file_put_contents('/etc/kamailio/tenant-routes.conf',
+                    SipProxyManager::renderRoutes(SipProxyManager::routes()));
+            } catch (\Throwable) {
+                // Kamailio is optional: a direct-port install has no config dir.
+            }
 
             // PJSIP transports cannot rebind on reload: when the generated
             // port files are part of this apply, the instance needs a restart.

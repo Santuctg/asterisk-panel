@@ -149,8 +149,9 @@ final class ProvisioningService
             'DOMAIN'       => $sipHost,
             'SIP_SERVER'   => $sipHost,
             // Phones register on the shared proxy port; trunks keep direct ports.
-            // Phones authenticate on the tenant's own assigned SIP port.
-            'SIP_PORT'     => SipPort::tenantPort((int) ($d['tenant_id'] ?? $e['tenant_id'] ?? 0) ?: null),
+            // Phones authenticate on the shared proxy port; each tenant's
+            // own port stays internal (the proxy routes to it).
+            'SIP_PORT'     => SipProxyManager::LISTEN_PORT,
             'PROXY'        => $sipHost,
             'REGISTRAR'    => $sipHost,
             'NAME'         => $e['name'] ?? ($d['description'] ?? 'Phone'),

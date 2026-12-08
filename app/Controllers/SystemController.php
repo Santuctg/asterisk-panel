@@ -345,10 +345,11 @@ final class SystemController extends BaseController
                             Flash::error("Port {$value} is already in use by another tenant. Each tenant needs a unique port.");
                             return Response::redirect('/system/settings');
                         }
-                        // The global default port belongs to the main/default
-                        // instance: a tenant instance must never claim it.
-                        if ((int) $value === \App\Services\Asterisk\SipPort::configured()) {
-                            Flash::error("Port {$value} is the default SIP port of the main Asterisk instance. Assign this tenant a different port.");
+                        // With the SIP proxy, phones all use the proxy port;
+                        // the tenant port is internal and must be unique per
+                        // tenant, and must differ from the proxy port.
+                        if ((int) $value === \App\Services\SipProxyManager::LISTEN_PORT) {
+                            Flash::error("Port {$value} is the shared phone port used by every tenant's phones. Assign this tenant a different internal port.");
                             return Response::redirect('/system/settings');
                         }
                     }
