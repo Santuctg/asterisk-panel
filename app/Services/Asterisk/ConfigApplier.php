@@ -36,19 +36,24 @@ final class ConfigApplier
             $files = $feature === 'all' ? $generator->generateAll() : $generator->generateFor($feature);
 
             // Keep the shared SIP proxy's routing table and listeners current.
+            $kamailioChanged = false;
             try {
                 $routes = SipProxyManager::routes();
-                @file_put_contents('/etc/kamailio/tenant-routes.conf',
-                    SipProxyManager::renderRoutes($routes));
-                @file_put_contents('/etc/kamailio/kamailio.cfg',
-                    SipProxyManager::kamailioConfig(SipProxyManager::renderRoutes($routes)));
+                $newRoutes = SipProxyManager::renderRoutes($routes);
+                $newCfg = SipProxyManager::kamailioConfig($newRoutes);
+                $oldRoutes = @file_get_contents('/etc/kamailio/tenant-routes.conf');
+                $oldCfg = @file_get_contents('/etc/kamailio/kamailio.cfg');
+                $kamailioChanged = ($oldRoutes !== $newRoutes) || ($oldCfg !== $newCfg);
+                @file_put_contents('/etc/kamailio/tenant-routes.conf', $newRoutes);
+                @file_put_contents('/etc/kamailio/kamailio.cfg', $newCfg);
             } catch (\Throwable) {
                 // Kamailio is optional: a direct-port install has no config dir.
             }
 
             // PJSIP transports cannot rebind on reload: when the generated
             // port files are part of this apply, the instance needs a restart.
-            $needsRestart = in_array('pjsip_port.conf', $files, true);
+            // Kamailio also cannot rebind on reload when the SIP port changes.
+            $needsRestart = in_array('pjsip_port.conf', $files, true) || $kamailioChanged;
 
             $online = false;
             $restarted = false;
