@@ -160,16 +160,17 @@ final class ConfigGenerator
     {
         $settings = SipPort::settings();
         $scoped = $this->scopeTenantId !== null;
+        $effective = $scoped ? SipPort::forTenant($this->scopeTenantId) : $settings;
         $udpPort = $scoped ? $this->instancePort('udp') : $settings['udp_port'];
         $tcpPort = $scoped ? $this->instancePort('tcp') : $settings['tcp_port'];
         $tlsPort = $scoped ? $this->instancePort('tls') : $settings['tls_port'];
 
         $out = ";; Generated SIP transports - do not edit by hand.\n\n";
         $out .= "[panel-transport-udp]\ntype = transport\nprotocol = udp\nbind = 0.0.0.0:{$udpPort}\n\n";
-        if ($settings['tcp_enabled'] && (!$scoped || $tcpPort > 0)) {
+        if (!empty($effective['tcp_enabled']) && (!$scoped || $tcpPort > 0)) {
             $out .= "[panel-transport-tcp]\ntype = transport\nprotocol = tcp\nbind = 0.0.0.0:{$tcpPort}\n\n";
         }
-        if ($settings['tls_enabled'] && (!$scoped || $tlsPort > 0)) {
+        if (!empty($effective['tls_enabled']) && (!$scoped || $tlsPort > 0)) {
             $out .= "[panel-transport-tls]\ntype = transport\nprotocol = tls\nbind = 0.0.0.0:{$tlsPort}\n";
             $out .= "cert_file = {$settings['tls_cert']}\npriv_key_file = {$settings['tls_key']}\n";
             $out .= "method = tlsv1_2\nverify_client = no\nverify_server = yes\n";
