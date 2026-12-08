@@ -26,6 +26,18 @@ validate_range() {
     (( 10#"$start" >= 1024 )) || { echo "Range start out of range: $1" >&2; exit 2; }
 }
 
+# Idempotently drop inbound UDP 5070-5099 (the internal Asterisk listener
+# band) before the conntrack ESTABLISHED accept in ufw's before.rules.
+protect_internal_listeners() {
+    local BR=/etc/ufw/before.rules
+    [[ -f "$BR" ]] || return 0
+    grep -q "ASTERISK_PANEL_INTERNAL" "$BR" && return 0
+    sed -i '/-A ufw-before-input -i lo -j ACCEPT/a\
+# ASTERISK_PANEL_INTERNAL: per-tenant Asterisk listeners are proxy-only\
+-A ufw-before-input -p udp -m udp --dport 5070:5099 -j DROP' "$BR"
+    ufw reload >/dev/null 2>&1 || true
+}
+
 case "$VERB" in
     status)
         ufw status verbose
@@ -64,7 +76,11 @@ case "$VERB" in
         ;;
     # Turning UFW on must never lock out SSH or the web panel: the vital
     # management ports are allowed first, every time, before enable runs.
+    # Per-tenant Asterisk listeners (5070+) are proxy-only: they are dropped
+    # BEFORE conntrack classification, so qualify traffic cannot keep dead
+    # registrations alive through the ESTABLISHED exception.
     enable)
+        protect_internal_listeners
         for p in 22/tcp 2222/tcp 80/tcp 443/tcp; do
             ufw allow "$p" comment "Asterisk Panel management" >/dev/null || true
         done

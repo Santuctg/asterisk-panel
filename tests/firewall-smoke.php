@@ -21,6 +21,8 @@ $check(str_contains($helper, '^[0-9]{1,5}$') || str_contains($helper, 'regex'),
     'port arguments are validated');
 $check(str_contains($helper, 'ufw --force enable') && str_contains($helper, '22/tcp'),
     'enable protects SSH/web ports before turning UFW on');
+$check(str_contains($helper, 'ASTERISK_PANEL_INTERNAL') && str_contains($helper, '5070:5099'),
+    'enable drops the internal listener band before conntrack');
 $check(str_contains($helper, 'deny-port') && str_contains($helper, 'deny-range'),
     'the helper can add explicit deny rules');
 $check(str_contains($helper, 'delete-allow-port') && str_contains($helper, 'delete-deny-range'),
