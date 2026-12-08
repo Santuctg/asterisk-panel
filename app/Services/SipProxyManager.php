@@ -77,7 +77,7 @@ final class SipProxyManager
 
         // The shared/legacy instance keeps serving tenants without their own
         // instance row: route their domains to its port.
-        $legacyPort = (int) Config::get('asterisk.sip_port', SipPort::DEFAULT);
+        $legacyPort = SipPort::configured();
         $sql = 'SELECT t.id, t.domain FROM tenants t WHERE t.enabled = 1 AND t.domain IS NOT NULL AND t.domain <> ""
                 AND t.id NOT IN (SELECT tenant_id FROM asterisk_instances WHERE enabled = 1 AND tenant_id IS NOT NULL)';
         $params = [];
