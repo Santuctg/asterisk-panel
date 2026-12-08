@@ -151,7 +151,9 @@ final class FirewallController extends BaseController
         }
         $this->app->db()->delete('firewall_rules', $id);
         $this->bumpRevision($this->app->db());
+        $isSip5060 = $rule['purpose'] === 'sip' && (string) $rule['port'] === '5060';
         $warn = self::isLowPort((string) $rule['port']) ? ' (remember: deleting SSH/web rules can lock you out once applied)' : '';
+        $warn .= $isSip5060 ? ' (removing SIP 5060/udp rule will break external phone registrations after apply)' : '';
         Flash::success('Rule removed (staged). Use Apply to make UFW match.' . $warn);
         return Response::redirect('/system/firewall');
     }
@@ -164,6 +166,18 @@ final class FirewallController extends BaseController
         }
         $db = $this->app->db();
         $desired = self::desiredEntries($db->all('SELECT * FROM firewall_rules ORDER BY id'));
+        // Block apply if SIP 5060/udp rule is missing - would break external phone registrations
+        $hasSip5060 = false;
+        foreach ($db->all('SELECT * FROM firewall_rules ORDER BY id') as $r) {
+            if ($r['purpose'] === 'sip' && (string) $r['port'] === '5060') {
+                $hasSip5060 = true;
+                break;
+            }
+        }
+        if (!$hasSip5060) {
+            Flash::error('Cannot apply: no SIP 5060/udp rule present - external phone registrations would be broken.');
+            return Response::redirect('/system/firewall');
+        }
         $live = self::liveEntries(self::parseRules((string) (Ufw::run('status')[0])));
         $diff = self::diffRules($desired, $live);
         $ok = 0;
@@ -250,6 +264,16 @@ final class FirewallController extends BaseController
         }
         if (!$hasSsh) {
             $problems[] = 'no rule allows SSH (22 or 2222/tcp) - applying could lock you out';
+        }
+        $hasSip = false;
+        foreach ($rules as $rule) {
+            if ($rule['purpose'] === 'sip' && (string) $rule['port'] === '5060') {
+                $hasSip = true;
+                break;
+            }
+        }
+        if (!$hasSip) {
+            $problems[] = 'no rule allows SIP 5060/udp - applying could break external phone registrations';
         }
         $problems === []
             ? Flash::success('Config is valid: ' . count($rules) . ' rules checked, SSH access preserved.')
