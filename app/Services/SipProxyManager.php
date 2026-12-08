@@ -27,10 +27,24 @@ final class SipProxyManager
      */
     public static function internalPort(int $tenantId, ?int $assigned = null): int
     {
-        // Deterministic internal port: 5070 + tenant id, skipping ports that
-        // are proxy listeners (the shared 5060 and any tenant web port).
+        // Deterministic internal ports, allocated in tenant-id order: start
+        // at 5070, skip proxy listeners and ports claimed by lower-numbered
+        // tenants, so every tenant gets a unique internal listener.
+        $db = App::getInstance()->db();
+        $claimed = self::proxyPorts();
+        try {
+            foreach ($db->all(
+                'SELECT id, sip_port FROM tenants WHERE id < ? AND sip_port IS NOT NULL ORDER BY id',
+                [$tenantId]
+            ) as $row) {
+                // Lower-numbered tenants claimed their derived port first.
+                $claimed[] = self::internalPort((int) $row['id'], null);
+            }
+        } catch (\Throwable) {
+            // Fall through to the deterministic default below.
+        }
         $port = self::INTERNAL_BASE + $tenantId;
-        while (in_array($port, self::proxyPorts(), true) || !SipPort::valid((string) $port)) {
+        while (in_array($port, $claimed, true) || !SipPort::valid((string) $port)) {
             $port++;
         }
         return $port;
