@@ -42,6 +42,8 @@ $check(str_contains($voicemail, 'MailAlpha') && !str_contains($voicemail, 'MailB
 $moh = $gen->renderMusicOnHold();
 $check(str_contains($moh, 'mohalpha') && !str_contains($moh, 'mohbravo'),
     'isolated music-on-hold contains only the instance tenant');
+$check(str_contains($moh, 'cache_classes = yes') && !str_contains($moh, 'cachemclasses'),
+    'music-on-hold uses the option name Asterisk understands');
 $ports = $gen->renderPjsipPort();
 $check(str_contains($ports, 'bind = 0.0.0.0:5070') && !str_contains($ports, 'bind = 0.0.0.0:6070'),
     'isolated transports bind only the instance tenant ports');
