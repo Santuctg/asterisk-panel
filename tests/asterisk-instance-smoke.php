@@ -52,4 +52,11 @@ $check(min($assigned) > 0 && $assigned[0] !== $assigned[1]
     && !in_array(App\Services\Asterisk\SipPort::configured(), $assigned, true),
     'provisioning assigns unique SIP ports that never collide with the shared listener');
 
+// Existing instance rows must be repaired too, not just newly created ones.
+$db->update('tenants', $b, ['sip_port' => null]);
+App\Services\Asterisk\AsteriskInstance::ensureForTenant($b);
+$repaired = (int) $db->scalar('SELECT sip_port FROM tenants WHERE id = ?', [$b]);
+$check($repaired > 0 && $repaired !== App\Services\Asterisk\SipPort::configured(),
+    're-provisioning repairs a missing SIP port on an existing instance');
+
 echo "Asterisk instance smoke checks passed.\n";

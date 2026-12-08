@@ -62,21 +62,22 @@ final class AsteriskInstance
     public static function ensureForTenant(int $tenantId): void
     {
         $db = App::getInstance()->db();
-        if ((int) $db->scalar('SELECT COUNT(*) FROM asterisk_instances WHERE tenant_id = ?', [$tenantId]) > 0) {
-            return;
-        }
         $tenant = $db->one('SELECT context, sip_port FROM tenants WHERE id = ?', [$tenantId]);
         if (!$tenant) {
             throw new \RuntimeException('Tenant not found for its Asterisk instance.');
         }
+        // Repair the port even when the instance row already exists: an
+        // instance can never share the main listener or run without one.
         $shared = SipPort::configured();
         $sipPort = (int) ($tenant['sip_port'] ?? 0);
         if ($sipPort <= 0 || $sipPort === $shared || !SipPort::valid((string) $sipPort)) {
-            // An instance cannot share the main listener or run without one.
             $db->update('tenants', $tenantId, [
                 'sip_port'   => self::freeSipPort($tenantId, $shared),
                 'updated_at' => date('Y-m-d H:i:s'),
             ]);
+        }
+        if ((int) $db->scalar('SELECT COUNT(*) FROM asterisk_instances WHERE tenant_id = ?', [$tenantId]) > 0) {
+            return;
         }
         $context = preg_replace('/[^A-Za-z0-9_-]/', '_', (string) $tenant['context']) ?: 'tenant';
         $rtpStart = 20000 + $tenantId * 2000;
