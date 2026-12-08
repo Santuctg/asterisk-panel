@@ -66,6 +66,8 @@ if ($instance->isLegacy()) {
     fwrite(STDERR, "Tenant {$tenantId} is served by the legacy Asterisk instance; nothing to provision.\n");
     exit(1);
 }
+// ensureForTenant may have assigned a SIP port.
+$tenant = $db->one('SELECT * FROM tenants WHERE id = ?', [$tenantId]);
 
 $provisioner = new App\Services\Asterisk\InstanceProvisioner($instance, $tenant);
 foreach ($provisioner->provision() as $file) {

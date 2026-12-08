@@ -41,4 +41,15 @@ $check(str_contains($schema, 'asterisk_instances'), 'schema defines the instance
 $migrate = file_get_contents(BASE_PATH . '/scripts/migrate.php');
 $check(str_contains($migrate, 'asterisk_instances'), 'migration ensures the instance table');
 
+// An instance can never share the main listener: a tenant without a port gets
+// a unique one assigned during provisioning.
+App\Services\Asterisk\AsteriskInstance::ensureForTenant($a);
+$assigned = array_map(
+    static fn (array $row): int => (int) $row['sip_port'],
+    $db->all('SELECT sip_port FROM tenants WHERE id IN (?, ?) ORDER BY id', [$a, $b])
+);
+$check(min($assigned) > 0 && $assigned[0] !== $assigned[1]
+    && !in_array(App\Services\Asterisk\SipPort::configured(), $assigned, true),
+    'provisioning assigns unique SIP ports that never collide with the shared listener');
+
 echo "Asterisk instance smoke checks passed.\n";

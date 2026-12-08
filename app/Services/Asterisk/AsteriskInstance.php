@@ -65,9 +65,18 @@ final class AsteriskInstance
         if ((int) $db->scalar('SELECT COUNT(*) FROM asterisk_instances WHERE tenant_id = ?', [$tenantId]) > 0) {
             return;
         }
-        $tenant = $db->one('SELECT context FROM tenants WHERE id = ?', [$tenantId]);
+        $tenant = $db->one('SELECT context, sip_port FROM tenants WHERE id = ?', [$tenantId]);
         if (!$tenant) {
             throw new \RuntimeException('Tenant not found for its Asterisk instance.');
+        }
+        $shared = SipPort::configured();
+        $sipPort = (int) ($tenant['sip_port'] ?? 0);
+        if ($sipPort <= 0 || $sipPort === $shared || !SipPort::valid((string) $sipPort)) {
+            // An instance cannot share the main listener or run without one.
+            $db->update('tenants', $tenantId, [
+                'sip_port'   => self::freeSipPort($tenantId, $shared),
+                'updated_at' => date('Y-m-d H:i:s'),
+            ]);
         }
         $context = preg_replace('/[^A-Za-z0-9_-]/', '_', (string) $tenant['context']) ?: 'tenant';
         $rtpStart = 20000 + $tenantId * 2000;
@@ -91,6 +100,23 @@ final class AsteriskInstance
     public function id(): int
     {
         return (int) ($this->data['id'] ?? 0);
+    }
+
+    /** First SIP port not used by the shared listener, TCP/TLS or another tenant. */
+    private static function freeSipPort(int $tenantId, int $shared): int
+    {
+        $db = App::getInstance()->db();
+        $settings = SipPort::settings();
+        $reserved = [$shared, (int) $settings['tcp_port'], (int) $settings['tls_port']];
+        for ($port = max(1024, 5060 + $tenantId); $port <= 65535; $port++) {
+            if (in_array($port, $reserved, true) || !SipPort::valid((string) $port)) {
+                continue;
+            }
+            if ((int) $db->scalar('SELECT COUNT(*) FROM tenants WHERE sip_port = ?', [$port]) === 0) {
+                return $port;
+            }
+        }
+        throw new \RuntimeException('No free SIP port is available for the tenant instance.');
     }
 
     public function tenantId(): ?int
