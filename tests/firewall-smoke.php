@@ -113,6 +113,17 @@ $diff = App\Controllers\FirewallController::diffRules(
 );
 $check(count($diff['add']) === 2 && count($diff['remove']) === 1,
     'the diff expands "both" and removes rules missing from the config');
+$grouped = App\Controllers\FirewallController::groupLiveEntries($live);
+$check($grouped['deny|5072']['protos'] === ['udp' => true],
+    'grouping keeps protocol mutations (PHP array copy regression)');
+$both = App\Controllers\FirewallController::groupLiveEntries([
+    ['action' => 'allow', 'proto' => 'udp', 'port' => '2222', 'from' => '10.0.0.0/8'],
+    ['action' => 'allow', 'proto' => 'tcp', 'port' => '2222', 'from' => '10.0.0.0/8'],
+    ['action' => 'allow', 'proto' => 'tcp', 'port' => '2222', 'from' => '10.1.0.0/8'],
+]);
+$check($grouped !== [] && $both['allow|2222']['protos'] === ['udp' => true, 'tcp' => true]
+    && $both['allow|2222']['sources'] === ['10.0.0.0/8' => true, '10.1.0.0/8' => true],
+    'grouping merges protocols and sources per port');
 
 // 6. Rule parsing keeps the source column so zone rules can be deleted.
 $sample2 = "5060/udp                   ALLOW IN    103.10.0.0/24            # Asterisk Panel\n";

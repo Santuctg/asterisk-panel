@@ -273,16 +273,7 @@ final class FirewallController extends BaseController
             return Response::redirect('/system/firewall');
         }
         $live = self::liveEntries(self::parseRules((string) $status));
-        // Group by action+port: merge protocols (both) and sources per row,
-        // matching the PURPOSE/ACTION/PORT/SOURCE table layout.
-        $groups = [];
-        foreach ($live as $e) {
-            $g = $groups[$e['action'] . '|' . $e['port']] ??= [
-                'action' => $e['action'], 'port' => $e['port'], 'protos' => [], 'sources' => [],
-            ];
-            $g['protos'][$e['proto']] = true;
-            if ($e['from'] !== '') { $g['sources'][$e['from']] = true; }
-        }
+        $groups = self::groupLiveEntries($live);
         ksort($groups);
         $db = $this->app->db();
         $db->exec('DELETE FROM firewall_rules');
@@ -308,6 +299,22 @@ final class FirewallController extends BaseController
         $this->bumpRevision($db);
         Flash::success('Imported ' . count($groups) . ' rule(s) from live UFW into the config.');
         return Response::redirect('/system/firewall');
+    }
+
+    /** Group live entries by action+port: merge protocols and sources per row. */
+    public static function groupLiveEntries(array $live): array
+    {
+        $groups = [];
+        foreach ($live as $e) {
+            $key = $e['action'] . '|' . $e['port'];
+            if (!isset($groups[$key])) {
+                $groups[$key] = ['action' => $e['action'], 'port' => $e['port'], 'protos' => [], 'sources' => []];
+            }
+            $groups[$key]['protos'][$e['proto']] = true;
+            if ($e['from'] !== '') { $groups[$key]['sources'][$e['from']] = true; }
+        }
+        ksort($groups);
+        return $groups;
     }
 
     /** Guess a purpose label for an imported port. */
