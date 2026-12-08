@@ -29,7 +29,7 @@ final class SipPort
     public static function configured(): int
     {
         $value = self::value('sip_udp_port');
-        $port = $value === false ? (string) Config::get('asterisk.sip_port', self::DEFAULT) : (string) $value;
+        $port = $value === null ? (string) Config::get('asterisk.sip_port', self::DEFAULT) : (string) $value;
         return self::valid($port) ? (int) $port : self::DEFAULT;
     }
 
@@ -146,7 +146,7 @@ final class SipPort
     private static function enabled(string $key, bool $default): bool
     {
         $value = self::value($key);
-        return $value === false ? $default : (string) $value === '1';
+        return $value === null ? $default : (string) $value === '1';
     }
 
     public static function managed(string $configDir): bool
