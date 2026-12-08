@@ -41,9 +41,9 @@ $manager = new App\Services\SipProxyManager();
 $check(str_contains($manager->kamailioConfig($cfg), 'listen=udp:0.0.0.0:5060')
     && str_contains($manager->kamailioConfig($cfg), 'Route to tenant Asterisk'),
     'Kamailio listens on the shared port and routes by tenant domain');
-$check(str_contains($manager->kamailioConfig($cfg), 'listen=udp:0.0.0.0:5062')
-    && str_contains($manager->kamailioConfig($cfg), 'listen=udp:0.0.0.0:3400'),
-    'Kamailio also listens on the tenants web-set ports');
+$check(!str_contains($manager->kamailioConfig($cfg), 'listen=udp:0.0.0.0:5062')
+    && !str_contains($manager->kamailioConfig($cfg), 'listen=udp:0.0.0.0:3400'),
+    'Kamailio listens only on the global port, not stale tenant ports');
 $check(!str_contains($manager->kamailioConfig($cfg), 'mi_fifo')
     && str_contains($manager->kamailioConfig($cfg), 't_relay();')
     && str_contains($manager->kamailioConfig($cfg), 'loadmodule "pv.so"'),

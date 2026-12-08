@@ -19,10 +19,9 @@ $c = $db->insert('tenants', ['name' => 'C', 'context' => 'tc', 'domain' => 'c.ex
 App\Services\Asterisk\AsteriskInstance::ensureForTenant($a);
 App\Services\Asterisk\AsteriskInstance::ensureForTenant($b);
 App\Services\Asterisk\AsteriskInstance::ensureForTenant($c);
-// The proxy listens on 5060 (default) AND on the assigned 3400.
+// The proxy listens on the global port only; tenant web ports no longer exist.
 $ports = App\Services\SipProxyManager::proxyPorts();
-$check(in_array(5060, $ports, true) && in_array(3400, $ports, true),
-    'the proxy listens on the default and assigned ports');
+$check($ports === [5060], 'the proxy listens only on the global port');
 
 // Internal Asterisk ports are unique and never a proxy port.
 $ia = App\Services\SipProxyManager::internalPort($a, 3400);
@@ -42,10 +41,10 @@ foreach ($routes as $domain => $info) {
     if ($domain === 'c.example.com') { $check($info['port'] === 5073, 'C routes to its internal port'); }
 }
 
-// Kamailio config has a listener per proxy port.
+// Kamailio config has only the global listener.
 $cfg = App\Services\SipProxyManager::kamailioConfig(App\Services\SipProxyManager::renderRoutes($routes));
-$check(str_contains($cfg, 'listen=udp:0.0.0.0:5060') && str_contains($cfg, 'listen=udp:0.0.0.0:3400'),
-    'Kamailio listens on every assigned port');
+$check(str_contains($cfg, 'listen=udp:0.0.0.0:5060') && !str_contains($cfg, 'listen=udp:0.0.0.0:3400'),
+    'Kamailio listens only on the global port');
 
 // Provisioning gives phones the tenant's WEB port.
 $device = ['tenant_id' => $a, 'mac' => '001565aabbcc', 'vendor' => 'generic', 'model' => '', 'extension_id' => $db->insert('extensions', ['tenant_id' => $a, 'extension' => '1001', 'name' => 'X', 'secret' => 's', 'enabled' => 1]), 'description' => ''];

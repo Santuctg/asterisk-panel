@@ -25,13 +25,10 @@ $s = static fn (string $k, string $d = '') => $settings[$k] ?? $d;
     <div class="card-head"><h2>SIP transports</h2></div>
     <div class="card-body">
         <div class="form-grid">
-            <div class="field">
-                <label>SIP UDP port (phones)</label>
-                <?php echo field_text('sip_udp_port', '', (string) \App\Services\SipProxyManager::LISTEN_PORT(), [
-                    'type' => 'number', 'min' => 1024, 'max' => 65535,
-                    'hint' => 'Every phone from every tenant registers on this port; the SIP proxy routes each by tenant domain.',
-                ]); ?>
-            </div>
+            <?php echo field_text('sip_udp_port', 'SIP UDP port (phones)', (string) \App\Services\SipProxyManager::LISTEN_PORT(), [
+                'type' => 'number', 'min' => 1024, 'max' => 65535,
+                'hint' => 'Every phone from every tenant registers on this port; the SIP proxy routes each by tenant domain.',
+            ]); ?>
             <?php
             $sipFields = [
                 ['sip_tcp_enabled', 'SIP TCP', 'tcp_enabled', 'Turn Off to stop TCP registrations.'],

@@ -63,21 +63,10 @@ final class SipProxyManager
         return $port;
     }
 
-    /** Every port the proxy must listen on: the shared default + tenant web ports. */
+    /** The proxy listens only on the global phone port. */
     public static function proxyPorts(): array
     {
-        $ports = [self::LISTEN_PORT()];
-        try {
-            foreach (App::getInstance()->db()->all('SELECT DISTINCT sip_port FROM tenants WHERE sip_port IS NOT NULL AND enabled = 1') as $row) {
-                $port = (int) $row['sip_port'];
-                if ($port > 0 && !in_array($port, $ports, true)) {
-                    $ports[] = $port;
-                }
-            }
-        } catch (\Throwable) {
-            // Older schema: just the default listener.
-        }
-        return $ports;
+        return [self::LISTEN_PORT()];
     }
 
     /**

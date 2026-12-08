@@ -48,6 +48,7 @@ final class ConfigApplier
             $needsRestart = in_array('pjsip_port.conf', $files, true);
 
             $online = false;
+            $restarted = false;
             try {
                 $ami = new AmiClient($instance);
                 if ($ami->connect()) {
@@ -59,8 +60,40 @@ final class ConfigApplier
             }
             $results[$instance->serviceName()] = [
                 'files' => $files, 'online' => $online, 'needsRestart' => $needsRestart,
+                'restarted' => $restarted,
             ];
         }
+        // Transports cannot rebind on reload: restart the affected instances
+        // through the restricted helper, when it is installed.
+        if ($needsAny = array_filter($results, static fn (array $r): bool => !empty($r['needsRestart']))) {
+            $restarted = $this->restartInstances();
+            foreach (array_keys($needsAny) as $name) {
+                $results[$name]['restarted'] = $restarted;
+                $results[$name]['needsRestart'] = !$restarted;
+            }
+        }
         return $results;
+    }
+
+    /** Restart Asterisk instances via the restricted helper; false when unavailable. */
+    private function restartInstances(): bool
+    {
+        $helper = (string) Config::get('security.restart_helper', '/usr/local/sbin/asterisk-panel-restart');
+        $sudo = (string) Config::get('security.sudo', '/usr/bin/sudo');
+        if (!is_executable($helper) || !is_executable($sudo) || !function_exists('proc_open')) {
+            return false;
+        }
+        $pipes = [];
+        $process = @proc_open(
+            [$sudo, '-n', $helper, 'all'],
+            [0 => ['file', '/dev/null', 'r'], 1 => ['pipe', 'w'], 2 => ['redirect', 1]],
+            $pipes
+        );
+        if (!is_resource($process)) {
+            return false;
+        }
+        $output = (string) stream_get_contents($pipes[1]);
+        fclose($pipes[1]);
+        return proc_close($process) === 0;
     }
 }
