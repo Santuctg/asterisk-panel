@@ -112,6 +112,15 @@ case "$VERB" in
         validate_cidr "$1"; validate_port_or_range "$2"; validate_proto "$3"
         ufw delete deny from "$1" to any port "$2" proto "$3"
         ;;
+    # Default policies for traffic that matches no rule at all.
+    default-incoming)
+        [[ "${1:-}" =~ ^(deny|allow)$ ]] || { echo "Invalid policy: $1" >&2; exit 2; }
+        ufw default "$1" incoming
+        ;;
+    default-outgoing)
+        [[ "${1:-}" =~ ^(deny|allow)$ ]] || { echo "Invalid policy: $1" >&2; exit 2; }
+        ufw default "$1" outgoing
+        ;;
     # Turning UFW on must never lock out SSH or the web panel: the vital
     # management ports are allowed first, every time, before enable runs.
     # Per-tenant Asterisk listeners (5070+) are proxy-only: they are dropped

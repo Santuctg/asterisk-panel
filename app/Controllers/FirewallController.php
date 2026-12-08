@@ -4,35 +4,40 @@ declare(strict_types=1);
 
 namespace App\Controllers;
 
-use App\Core\Config;
 use App\Core\Flash;
 use App\Core\Request;
 use App\Core\Response;
-use App\Services\Asterisk\SipPort;
-use App\Services\SipProxyManager;
 use App\Services\Ufw;
 
-/** System -> Firewall: manage UFW rules and zones for the panel's ports. Superadmin only. */
+/**
+ * System -> Firewall: declarative UFW management.
+ *
+ * The firewall_rules table is the source of truth. Saving rules only stages
+ * changes; Preview shows the diff, Apply makes UFW match the config, and
+ * Rollback restores the last applied state. Superadmin only.
+ */
 final class FirewallController extends BaseController
 {
-    private const ACTIONS = ['allow', 'deny', 'delete-allow', 'delete-deny'];
-
     public function index(Request $request): Response
     {
         if (!$this->app->auth()->isSuperAdmin()) {
             return Response::text('Forbidden', 403);
         }
-        [$status, $error] = $this->run('status');
+        [$status, $error] = Ufw::run('status');
         $db = $this->app->db();
+        $rules = $db->all('SELECT * FROM firewall_rules ORDER BY id');
+        $live = self::liveEntries(self::parseRules((string) $status));
+        $desired = self::desiredEntries($rules);
+        $diff = self::diffRules($desired, $live);
         $editId = $request->int('edit', 0);
+        $zoneEditId = $request->int('zoneedit', 0);
         $zones = $db->all('SELECT * FROM firewall_zones ORDER BY name');
-        $rules = self::parseRules((string) $status);
         // Ports currently opened/blocked per zone, for the zone table.
         $zonePorts = [];
         foreach ($zones as $zone) {
             $cidrs = array_values(array_filter(preg_split('/\R/', (string) $zone['cidrs']) ?: []));
             $zonePorts[(int) $zone['id']] = array_values(array_filter(
-                $rules,
+                self::parseRules((string) $status),
                 static fn (array $r): bool => in_array($r['from'], $cidrs, true)
             ));
         }
@@ -40,93 +45,281 @@ final class FirewallController extends BaseController
             'status'  => $status,
             'error'   => $error,
             'enabled' => $error === null && str_contains((string) $status, 'Status: active'),
-            'requiredPorts' => $this->requiredPorts(),
             'rules'   => $rules,
+            'live'    => self::parseRules((string) $status),
+            'diff'    => $diff,
+            'revision' => (int) $this->setting('fw_revision'),
+            'policy'  => [
+                'incoming' => $this->setting('fw_default_incoming') ?: 'deny',
+                'outgoing' => $this->setting('fw_default_outgoing') ?: 'allow',
+            ],
+            'preview' => $request->str('preview') === '1' ? $diff : null,
             'zones'   => $zones,
             'zonePorts' => $zonePorts,
-            'editing' => $editId > 0 ? ($db->one('SELECT * FROM firewall_zones WHERE id = ?', [$editId]) ?? null) : null,
+            'editing' => $editId > 0 ? ($db->one('SELECT * FROM firewall_rules WHERE id = ?', [$editId]) ?? null) : null,
+            'editingZone' => $zoneEditId > 0 ? ($db->one('SELECT * FROM firewall_zones WHERE id = ?', [$zoneEditId]) ?? null) : null,
         ]);
     }
 
-    public function apply(Request $request): Response
+    /** Save the policy card: UFW on/off + default incoming/outgoing. */
+    public function savePolicy(Request $request): Response
     {
         if (!$this->app->auth()->isSuperAdmin()) {
             return Response::text('Forbidden', 403);
         }
-        $ports = $this->requiredPorts();
-        $done = 0;
-        foreach ($ports as $spec) {
-            $error = is_array($spec)
-                ? $this->runRule('allow', (string) $spec[0], $spec[1])
-                : $this->runRule('allow', explode('|', $spec)[0], explode('|', $spec)[1]);
-            if ($error === null) { $done++; }
+        $incoming = $request->str('default_incoming', 'deny');
+        $outgoing = $request->str('default_outgoing', 'allow');
+        if (!in_array($incoming, ['deny', 'allow'], true) || !in_array($outgoing, ['deny', 'allow'], true)) {
+            Flash::error('Invalid policy.');
+            return Response::redirect('/system/firewall');
         }
-        if ($done === count($ports)) {
-            Flash::success('Firewall rules opened for all panel ports.');
-        } else {
-            Flash::error('Some firewall rules could not be applied. Check the helper installation.');
+        $db = $this->app->db();
+        foreach ([['fw_default_incoming', $incoming], ['fw_default_outgoing', $outgoing]] as [$k, $v]) {
+            $id = $db->scalar('SELECT id FROM settings WHERE tenant_id IS NULL AND `key` = ? ORDER BY id DESC LIMIT 1', [$k]);
+            $id === null
+                ? $db->insert('settings', ['tenant_id' => null, 'key' => $k, 'value' => $v, 'created_at' => date('Y-m-d H:i:s')])
+                : $db->update('settings', (int) $id, ['value' => $v]);
         }
+        [$status, $error] = Ufw::run('status');
+        $isActive = str_contains((string) $status, 'Status: active');
+        $wantActive = $request->str('enabled') === '1';
+        if ($error === null && $wantActive !== $isActive) {
+            [, $err] = Ufw::run($wantActive ? 'enable' : 'disable');
+            $error = $err;
+        }
+        $error === null
+            ? Flash::success('Firewall policy saved: incoming ' . $incoming . ', outgoing ' . $outgoing . ', UFW ' . ($wantActive ? 'enabled' : 'disabled') . '.')
+            : Flash::error('Policy saved but UFW state change failed: ' . $error);
         return Response::redirect('/system/firewall');
     }
 
-    public function toggle(Request $request): Response
+    /** Stage a rule change in the declarative config (UFW is not touched). */
+    public function saveRule(Request $request): Response
     {
         if (!$this->app->auth()->isSuperAdmin()) {
             return Response::text('Forbidden', 403);
         }
-        $from = trim($request->str('from'));
-        $error = $this->runRule($request->str('action'), $request->str('port'), $request->str('proto', 'udp'), $from);
-        if ($error === null) {
-            Flash::success('Firewall rule applied: ' . $request->str('action') . ' ' . $request->str('port') . '/' . $request->str('proto', 'udp')
-                . ($from !== '' && $from !== 'Anywhere' ? ' for ' . $from : ''));
-        } else {
-            Flash::error($error);
+        $id = $request->int('id', 0);
+        $purpose = trim($request->str('purpose'));
+        $action = $request->str('action', 'allow');
+        $proto = $request->str('proto', 'udp');
+        $port = trim($request->str('port'));
+        $sources = implode("\n", $this->cleanCidrs($request->str('sources')));
+        $comment = trim($request->str('comment'));
+        if (!in_array($action, ['allow', 'deny'], true) || !in_array($proto, ['tcp', 'udp', 'both'], true)) {
+            Flash::error('Invalid rule action or protocol.');
+            return Response::redirect('/system/firewall' . ($id ? '?edit=' . $id : ''));
         }
-        return Response::redirect('/system/firewall');
-    }
-
-    /** Add a manual rule: rule_action (allow|deny) on a port or range. */
-    public function add(Request $request): Response
-    {
-        if (!$this->app->auth()->isSuperAdmin()) {
-            return Response::text('Forbidden', 403);
+        if (!preg_match('/^\d{1,5}(:\d{1,5})?$/', $port)) {
+            Flash::error('Port must be a number or a range like 10000:20000.');
+            return Response::redirect('/system/firewall' . ($id ? '?edit=' . $id : ''));
         }
-        $action = $request->str('rule_action');
-        $spec = $request->str('rule_port');
-        $proto = $request->str('rule_proto', 'udp');
-        $error = $this->runRule($action, $spec, $proto);
-        if ($error === null) {
-            Flash::success('Firewall rule added: ' . $action . ' ' . $spec . '/' . $proto);
-        } else {
-            Flash::error($error);
-        }
-        return Response::redirect('/system/firewall');
-    }
-
-    /** Validate and run one rule change; null on success, error text on failure. */
-    private function runRule(string $action, string $spec, string $proto, string $from = ''): ?string
-    {
-        if (!in_array($action, self::ACTIONS, true)
-            || !preg_match('/^\d{1,5}(:\d{1,5})?$/', $spec)
-            || !in_array($proto, ['udp', 'tcp'], true)) {
-            return 'Invalid firewall request.';
-        }
-        if (str_contains($spec, ':')) {
-            [$start, $end] = array_map('intval', explode(':', $spec));
-            if ($start > $end) {
-                return 'Range start must not exceed its end.';
+        if (str_contains($port, ':')) {
+            [$a, $b] = array_map('intval', explode(':', $port));
+            if ($a > $b) {
+                Flash::error('Range start must not exceed its end.');
+                return Response::redirect('/system/firewall' . ($id ? '?edit=' . $id : ''));
             }
         }
-        if ($from !== '' && $from !== 'Anywhere') {
-            $from = Ufw::validCidr($from);
-            if ($from === '') {
-                return 'Invalid source address: use an IP or CIDR like 103.10.0.0/24.';
-            }
-            [, $error] = Ufw::run($action . '-from', [$from, $spec, $proto]);
-            return $error;
+        $db = $this->app->db();
+        $payload = [
+            'purpose' => $purpose !== '' ? $purpose : 'custom',
+            'action' => $action, 'proto' => $proto, 'port' => $port,
+            'sources' => $sources, 'comment' => $comment !== '' ? $comment : null,
+        ];
+        if ($id > 0 && $db->one('SELECT id FROM firewall_rules WHERE id = ?', [$id]) !== null) {
+            $db->update('firewall_rules', $id, $payload);
+            Flash::success('Rule updated (staged). Use Apply to make UFW match.');
+        } else {
+            $db->insert('firewall_rules', $payload + ['created_at' => date('Y-m-d H:i:s')]);
+            Flash::success('Rule added (staged). Use Apply to make UFW match.');
         }
-        $verb = $action . (str_contains($spec, ':') ? '-range' : '-port');
-        [, $error] = Ufw::run($verb, [$spec, $proto]);
+        $this->bumpRevision($db);
+        return Response::redirect('/system/firewall');
+    }
+
+    /** Remove a rule from the declarative config (staged; Apply executes). */
+    public function deleteRule(Request $request): Response
+    {
+        if (!$this->app->auth()->isSuperAdmin()) {
+            return Response::text('Forbidden', 403);
+        }
+        $id = $request->int('id', 0);
+        $rule = $id > 0 ? $this->app->db()->one('SELECT * FROM firewall_rules WHERE id = ?', [$id]) : null;
+        if ($rule === null) {
+            Flash::error('Rule not found.');
+            return Response::redirect('/system/firewall');
+        }
+        $this->app->db()->delete('firewall_rules', $id);
+        $this->bumpRevision($this->app->db());
+        $warn = self::isLowPort((string) $rule['port']) ? ' (remember: deleting SSH/web rules can lock you out once applied)' : '';
+        Flash::success('Rule removed (staged). Use Apply to make UFW match.' . $warn);
+        return Response::redirect('/system/firewall');
+    }
+
+    /** Make UFW match the declarative config. */
+    public function applyChanges(Request $request): Response
+    {
+        if (!$this->app->auth()->isSuperAdmin()) {
+            return Response::text('Forbidden', 403);
+        }
+        $db = $this->app->db();
+        $desired = self::desiredEntries($db->all('SELECT * FROM firewall_rules ORDER BY id'));
+        $live = self::liveEntries(self::parseRules((string) (Ufw::run('status')[0])));
+        $diff = self::diffRules($desired, $live);
+        $ok = 0;
+        $total = count($diff['add']) + count($diff['remove']);
+        foreach ($diff['remove'] as $entry) {
+            if (self::runEntry('delete', $entry) === null) { $ok++; }
+        }
+        foreach ($diff['add'] as $entry) {
+            if (self::runEntry('add', $entry) === null) { $ok++; }
+        }
+        if ($total === 0) {
+            Flash::success('Firewall is already in sync with the config.');
+            return Response::redirect('/system/firewall');
+        }
+        if ($ok === $total) {
+            $this->app->db()->insert('settings', [
+                'tenant_id' => null, 'key' => 'fw_last_applied',
+                'value' => json_encode($desired), 'created_at' => date('Y-m-d H:i:s'),
+            ]);
+            Flash::success('Firewall applied: ' . $total . ' change(s) - UFW now matches the config.');
+        } else {
+            Flash::error('Applied ' . $ok . ' of ' . $total . ' changes. Check the helper installation.');
+        }
+        return Response::redirect('/system/firewall');
+    }
+
+    /** Restore the last applied state (undo staged-and-applied drift). */
+    public function rollback(Request $request): Response
+    {
+        if (!$this->app->auth()->isSuperAdmin()) {
+            return Response::text('Forbidden', 403);
+        }
+        $snapshot = $this->setting('fw_last_applied');
+        if ($snapshot === '' || $snapshot === null) {
+            Flash::error('Nothing to roll back - no changes have been applied yet.');
+            return Response::redirect('/system/firewall');
+        }
+        $desired = json_decode((string) $snapshot, true);
+        if (!is_array($desired)) {
+            Flash::error('The last applied state is unreadable.');
+            return Response::redirect('/system/firewall');
+        }
+        $live = self::liveEntries(self::parseRules((string) (Ufw::run('status')[0])));
+        $diff = self::diffRules($desired, $live);
+        $ok = 0;
+        $total = count($diff['add']) + count($diff['remove']);
+        foreach ($diff['remove'] as $entry) {
+            if (self::runEntry('delete', $entry) === null) { $ok++; }
+        }
+        foreach ($diff['add'] as $entry) {
+            if (self::runEntry('add', $entry) === null) { $ok++; }
+        }
+        $total === 0
+            ? Flash::success('Nothing to roll back - UFW already matches the last applied state.')
+            : ($ok === $total
+                ? Flash::success('Rolled back: UFW restored to the last applied state (' . $total . ' change(s)).')
+                : Flash::error('Rolled back ' . $ok . ' of ' . $total . ' changes.'));
+        return Response::redirect('/system/firewall');
+    }
+
+    /** Check the declarative config for problems; flash the result. */
+    public function validate(Request $request): Response
+    {
+        if (!$this->app->auth()->isSuperAdmin()) {
+            return Response::text('Forbidden', 403);
+        }
+        $rules = $this->app->db()->all('SELECT * FROM firewall_rules ORDER BY id');
+        $problems = [];
+        $hasSsh = false;
+        foreach ($rules as $rule) {
+            $label = $rule['purpose'] . ' ' . $rule['port'];
+            if (!preg_match('/^\d{1,5}(:\d{1,5})?$/', (string) $rule['port'])) {
+                $problems[] = $label . ': invalid port';
+            } elseif (str_contains((string) $rule['port'], ':')) {
+                [$a, $b] = array_map('intval', explode(':', (string) $rule['port']));
+                if ($a > $b) { $problems[] = $label . ': range start after end'; }
+            }
+            foreach (preg_split('/\R/', (string) $rule['sources']) ?: [] as $cidr) {
+                if ($cidr !== '' && Ufw::validCidr($cidr) === '') {
+                    $problems[] = $label . ': invalid source ' . $cidr;
+                }
+            }
+            if ($rule['action'] === 'allow' && in_array($rule['proto'], ['tcp', 'both'], true)
+                && in_array((string) $rule['port'], ['22', '2222'], true)) {
+                $hasSsh = true;
+            }
+        }
+        if (!$hasSsh) {
+            $problems[] = 'no rule allows SSH (22 or 2222/tcp) - applying could lock you out';
+        }
+        $problems === []
+            ? Flash::success('Config is valid: ' . count($rules) . ' rules checked, SSH access preserved.')
+            : Flash::error('Config problems: ' . implode('; ', $problems));
+        return Response::redirect('/system/firewall');
+    }
+
+    /** Config entries from declarative rows ("both" expands to udp + tcp). */
+    public static function desiredEntries(array $rules): array
+    {
+        $entries = [];
+        foreach ($rules as $rule) {
+            $protos = $rule['proto'] === 'both' ? ['udp', 'tcp'] : [$rule['proto']];
+            $sources = array_values(array_filter(preg_split('/\R/', (string) ($rule['sources'] ?? '')) ?: []));
+            foreach ($protos as $proto) {
+                if ($sources === []) {
+                    $entries[] = ['action' => $rule['action'], 'proto' => $proto, 'port' => (string) $rule['port'], 'from' => ''];
+                    continue;
+                }
+                foreach ($sources as $from) {
+                    $entries[] = ['action' => $rule['action'], 'proto' => $proto, 'port' => (string) $rule['port'], 'from' => $from];
+                }
+            }
+        }
+        return $entries;
+    }
+
+    /** Config entries from parsed `ufw status` rows. */
+    public static function liveEntries(array $rules): array
+    {
+        $entries = [];
+        foreach ($rules as $rule) {
+            [$port, $proto] = array_pad(explode('/', $rule['spec']), 2, 'udp');
+            $entries[] = [
+                'action' => $rule['action'] === 'ALLOW' ? 'allow' : 'deny',
+                'proto' => $proto, 'port' => $port,
+                'from' => $rule['from'] === 'Anywhere' ? '' : $rule['from'],
+            ];
+        }
+        return $entries;
+    }
+
+    /** What Apply must do: rules to add and rules to remove. */
+    public static function diffRules(array $desired, array $live): array
+    {
+        $key = static fn (array $e): string => $e['action'] . '|' . $e['proto'] . '|' . $e['port'] . '|' . $e['from'];
+        $want = [];
+        foreach ($desired as $e) { $want[$key($e)] = $e; }
+        $have = [];
+        foreach ($live as $e) { $have[$key($e)] = $e; }
+        $add = array_values(array_diff_key($want, $have));
+        $remove = array_values(array_diff_key($have, $want));
+        return ['add' => $add, 'remove' => $remove];
+    }
+
+    /** Run one entry through the helper; null on success. */
+    private static function runEntry(string $mode, array $entry): ?string
+    {
+        $action = $entry['action'];
+        $prefix = $mode === 'delete' ? 'delete-' : '';
+        $isRange = str_contains($entry['port'], ':');
+        if ($entry['from'] !== '') {
+            [, $error] = Ufw::run($prefix . $action . '-from', [$entry['from'], $entry['port'], $entry['proto']]);
+        } else {
+            [, $error] = Ufw::run($prefix . $action . ($isRange ? '-range' : '-port'), [$entry['port'], $entry['proto']]);
+        }
         return $error;
     }
 
@@ -149,31 +342,39 @@ final class FirewallController extends BaseController
         return $port > 0 && $port < 1024;
     }
 
-    /** The ports the panel needs open: proxy port, TCP/TLS, RTP range. */
-    protected function requiredPorts(): array
+    private function cleanCidrs(string $raw): array
     {
-        $transports = SipPort::settings();
-        $specs = [
-            [SipProxyManager::LISTEN_PORT(), 'udp'],
-        ];
-        if (!empty($transports['tcp_enabled'])) {
-            $specs[] = [(int) $transports['tcp_port'], 'tcp'];
+        $out = [];
+        foreach (preg_split('/[\s,;]+/', $raw) ?: [] as $part) {
+            if ($part === '') { continue; }
+            $cidr = Ufw::validCidr($part);
+            if ($cidr !== '' && !in_array($cidr, $out, true)) {
+                $out[] = $cidr;
+            }
         }
-        if (!empty($transports['tls_enabled'])) {
-            $specs[] = [(int) $transports['tls_port'], 'tcp'];
-        }
-        [$rtpStart, $rtpEnd] = $this->rtpRange();
-        $specs[] = $rtpStart . ':' . $rtpEnd . '|udp';
-        return $specs;
+        return $out;
     }
 
-    private function rtpRange(): array
+    private function setting(string $key): ?string
     {
-        return [(int) Config::get('asterisk.rtp_start', 10000), (int) Config::get('asterisk.rtp_end', 20000)];
+        try {
+            $v = $this->app->db()->scalar(
+                'SELECT value FROM settings WHERE tenant_id IS NULL AND `key` = ? ORDER BY id DESC LIMIT 1',
+                [$key]
+            );
+        } catch (\Throwable) {
+            return null;
+        }
+        return $v === null ? null : (string) $v;
     }
 
-    private function run(string $verb, array $args = []): array
+    private function bumpRevision(\App\Core\Database $db): void
     {
-        return Ufw::run($verb, $args);
+        $current = (int) ($this->setting('fw_revision') ?? 0);
+        $next = $current + 1;
+        $id = $db->scalar('SELECT id FROM settings WHERE tenant_id IS NULL AND `key` = ? ORDER BY id DESC LIMIT 1', ['fw_revision']);
+        $id === null
+            ? $db->insert('settings', ['tenant_id' => null, 'key' => 'fw_revision', 'value' => (string) $next, 'created_at' => date('Y-m-d H:i:s')])
+            : $db->update('settings', (int) $id, ['value' => (string) $next]);
     }
 }

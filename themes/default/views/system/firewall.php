@@ -1,8 +1,16 @@
-<?php require dirname(__DIR__) . '/partials/fields.php'; ?>
+<?php
+require dirname(__DIR__) . '/partials/fields.php';
+$zoneCidrs = [];
+foreach (($zones ?? []) as $z) {
+    $zoneCidrs[(int) $z['id']] = array_values(array_filter(explode("\n", (string) $z['cidrs'])));
+}
+$diff = $diff ?? ['add' => [], 'remove' => []];
+$pending = count($diff['add']) + count($diff['remove']);
+?>
 <div class="page-head">
     <div>
         <h1>Firewall</h1>
-        <div class="subtitle">Open and block ports for the panel and its SIP services</div>
+        <div class="subtitle">Declarative UFW config - stage changes, preview the diff, apply</div>
     </div>
 </div>
 
@@ -12,41 +20,154 @@
         <p class="hint">Install it once over SSH: <code class="mono">sudo bash <?= e(BASE_PATH) ?>/scripts/install-firewall-helper.sh www-data</code></p>
     </div></div>
 <?php else: ?>
+
 <div class="card mb-3">
     <div class="card-head">
-        <h2>Firewall status</h2>
+        <h2>Firewall policy</h2>
         <span class="badge <?= $enabled ? 'green' : 'amber' ?>"><span class="dot"></span><?= $enabled ? 'UFW active' : 'UFW inactive' ?></span>
-        <form method="post" action="/system/firewall/power" style="display:inline;margin-left:auto">
+    </div>
+    <div class="card-body">
+        <form method="post" action="/system/firewall/policy">
             <?= csrf() ?>
-            <input type="hidden" name="state" value="<?= $enabled ? 'off' : 'on' ?>">
-            <button class="btn btn-sm <?= $enabled ? 'btn-danger' : 'btn-primary' ?>" data-confirm-btn="<?= $enabled ? 'Disable the firewall? All ports become reachable.' : 'Enable the firewall? SSH (22/2222) and web (80/443) are allowed automatically first.' ?>"><?= $enabled ? 'Disable UFW' : 'Enable UFW' ?></button>
+            <div class="form-grid">
+                <div class="field" style="display:flex;align-items:center;gap:10px;padding-top:22px">
+                    <input type="checkbox" id="fwEnabled" name="enabled" value="1" <?= $enabled ? 'checked' : '' ?> style="width:auto">
+                    <label for="fwEnabled" style="margin:0">Enable UFW</label>
+                </div>
+                <div class="field">
+                    <label>Default incoming</label>
+                    <select name="default_incoming">
+                        <option value="deny" <?= $policy['incoming'] === 'deny' ? 'selected' : '' ?>>deny</option>
+                        <option value="allow" <?= $policy['incoming'] === 'allow' ? 'selected' : '' ?>>allow</option>
+                    </select>
+                </div>
+                <div class="field">
+                    <label>Default outgoing</label>
+                    <select name="default_outgoing">
+                        <option value="allow" <?= $policy['outgoing'] === 'allow' ? 'selected' : '' ?>>allow</option>
+                        <option value="deny" <?= $policy['outgoing'] === 'deny' ? 'selected' : '' ?>>deny</option>
+                    </select>
+                </div>
+            </div>
+            <button class="btn btn-primary mt-2">Save policy</button>
         </form>
     </div>
 </div>
 
 <div class="card mb-3">
-    <div class="card-head"><h2>Live rules</h2><span class="badge"><span class="dot"></span><?= count($rules) ?> rules</span></div>
+    <div class="card-body" style="display:flex;align-items:center;gap:12px;flex-wrap:wrap">
+        <span class="muted">#<?= (int) $revision ?> &middot; <?= $pending > 0 ? '<strong>' . $pending . ' pending change(s)</strong>' : 'in sync' ?></span>
+        <span style="flex:1"></span>
+        <a class="btn <?= $pending > 0 ? '' : 'btn-outline' ?>" href="/system/firewall?preview=1">Preview</a>
+        <form method="post" action="/system/firewall/validate" style="display:inline"><?= csrf() ?><button class="btn">Validate</button></form>
+        <form method="post" action="/system/firewall/apply" style="display:inline"><?= csrf() ?><button class="btn btn-primary" data-confirm-btn="Apply all pending firewall changes now?" <?= $pending === 0 ? 'disabled' : '' ?>>Apply</button></form>
+        <form method="post" action="/system/firewall/rollback" style="display:inline"><?= csrf() ?><button class="btn btn-danger" data-confirm-btn="Restore the last applied firewall state?" <?= empty($policy['applied']) && $pending === 0 ? '' : '' ?>>Rollback</button></form>
+    </div>
+    <?php if ($preview !== null): ?>
+    <div class="card-body" style="border-top:1px solid var(--line)">
+        <h3 class="mt-0">Preview - what Apply will run</h3>
+        <?php if ($pending === 0): ?>
+            <p class="hint">Nothing to do - UFW already matches the config.</p>
+        <?php else: ?>
+            <div class="table-wrap">
+                <table>
+                    <thead><tr><th>Change</th><th>Action</th><th>Proto</th><th>Port</th><th>From</th></tr></thead>
+                    <tbody>
+                    <?php foreach ($diff['remove'] as $r): ?>
+                        <tr><td><span class="badge red"><span class="dot"></span>remove</span></td><td><?= e($r['action']) ?></td><td class="mono"><?= e($r['proto']) ?></td><td class="mono"><?= e($r['port']) ?></td><td class="mono"><?= e($r['from'] ?: 'anywhere') ?></td></tr>
+                    <?php endforeach; ?>
+                    <?php foreach ($diff['add'] as $r): ?>
+                        <tr><td><span class="badge green"><span class="dot"></span>add</span></td><td><?= e($r['action']) ?></td><td class="mono"><?= e($r['proto']) ?></td><td class="mono"><?= e($r['port']) ?></td><td class="mono"><?= e($r['from'] ?: 'anywhere') ?></td></tr>
+                    <?php endforeach; ?>
+                    </tbody>
+                </table>
+            </div>
+        <?php endif; ?>
+        <p class="hint mb-0"><a href="/system/firewall">Close preview</a></p>
+    </div>
+    <?php endif; ?>
+</div>
+
+<div class="card mb-3">
+    <div class="card-head"><h2>UFW Rules</h2><span class="badge"><span class="dot"></span><?= count($rules) ?> rules</span></div>
     <div class="card-body">
+        <?php $editing = $editing ?? null; ?>
+        <form method="post" action="/system/firewall/rules/save" class="mb-3">
+            <?= csrf() ?>
+            <input type="hidden" name="id" value="<?= (int) ($editing['id'] ?? 0) ?>">
+            <div class="form-grid">
+                <div class="field">
+                    <label>Purpose</label>
+                    <input type="text" name="purpose" value="<?= e((string) ($editing['purpose'] ?? '')) ?>" placeholder="e.g. web, ssh, sip" required>
+                </div>
+                <div class="field">
+                    <label>Action</label>
+                    <select name="action">
+                        <option value="allow" <?= ($editing['action'] ?? '') === 'allow' ? 'selected' : '' ?>>allow</option>
+                        <option value="deny" <?= ($editing['action'] ?? '') === 'deny' ? 'selected' : '' ?>>deny</option>
+                    </select>
+                </div>
+                <div class="field">
+                    <label>Protocol</label>
+                    <select name="proto">
+                        <option value="tcp" <?= ($editing['proto'] ?? '') === 'tcp' ? 'selected' : '' ?>>tcp</option>
+                        <option value="udp" <?= ($editing['proto'] ?? 'udp') === 'udp' ? 'selected' : '' ?>>udp</option>
+                        <option value="both" <?= ($editing['proto'] ?? '') === 'both' ? 'selected' : '' ?>>both</option>
+                    </select>
+                </div>
+                <div class="field">
+                    <label>Port</label>
+                    <input type="text" name="port" value="<?= e((string) ($editing['port'] ?? '')) ?>" placeholder="80 or 10000:20000" required class="mono">
+                </div>
+                <div class="field span-2">
+                    <label>Sources - one IP or CIDR per line (empty = anywhere)</label>
+                    <textarea name="sources" id="fwSources" rows="3" class="mono" placeholder="103.10.0.0/24&#10;41.208.5.12"><?= e((string) ($editing['sources'] ?? '')) ?></textarea>
+                    <?php if (($zones ?? []) !== []): ?>
+                        <span class="hint">Fill from zone:
+                            <select id="fwZoneFill" style="width:auto;display:inline-block">
+                                <option value="">- choose zone -</option>
+                                <?php foreach ($zones as $z): ?>
+                                    <option value="<?= (int) $z['id'] ?>"><?= e($z['name']) ?></option>
+                                <?php endforeach; ?>
+                            </select>
+                        </span>
+                    <?php endif; ?>
+                </div>
+                <div class="field span-2">
+                    <label>Comment (optional)</label>
+                    <input type="text" name="comment" value="<?= e((string) ($editing['comment'] ?? '')) ?>" placeholder="why this rule exists">
+                </div>
+            </div>
+            <button class="btn btn-primary mt-2"><?= !empty($editing) ? 'Save rule' : 'Add rule' ?></button>
+            <?php if (!empty($editing)): ?>
+                <a class="btn btn-sm mt-2" href="/system/firewall">Cancel</a>
+            <?php endif; ?>
+        </form>
+
         <div class="table-wrap">
             <table>
-                <thead><tr><th>Port / Range</th><th>Action</th><th>From</th><th></th></tr></thead>
+                <thead><tr><th>Purpose</th><th>Action</th><th>Protocol</th><th>Port</th><th>Source</th><th>Comment</th><th></th></tr></thead>
                 <tbody>
-                <?php if ($rules === []): ?>
-                    <tr><td colspan="4" class="muted">No rules yet. Use Open all required ports below.</td></tr>
+                <?php if (($rules ?? []) === []): ?>
+                    <tr><td colspan="7" class="muted">No rules in the config yet. Add the ports the panel needs.</td></tr>
                 <?php endif; ?>
-                <?php foreach ($rules as $rule): ?>
+                <?php foreach ($rules as $rule): $cidrList = array_values(array_filter(preg_split('/\R/', (string) $rule['sources']) ?: [])); ?>
                     <tr>
-                        <td class="mono"><?= e($rule['spec']) ?></td>
-                        <td><span class="badge <?= $rule['action'] === 'ALLOW' ? 'green' : 'red' ?>"><span class="dot"></span><?= e($rule['action']) ?></span></td>
-                        <td class="mono"><?= $rule['from'] === 'Anywhere' ? '<span class="muted">anywhere</span>' : e($rule['from']) ?></td>
-                        <td class="ta-r">
-                            <form method="post" action="/system/firewall" style="display:inline">
+                        <td><strong><?= e($rule['purpose']) ?></strong></td>
+                        <td><span class="badge <?= $rule['action'] === 'allow' ? 'green' : 'red' ?>"><span class="dot"></span><?= e($rule['action']) ?></span></td>
+                        <td class="mono"><?= e($rule['proto']) ?></td>
+                        <td class="mono"><?= e($rule['port']) ?></td>
+                        <td class="mono">
+                            <?php if ($cidrList === []): ?><span class="muted">anywhere</span><?php endif; ?>
+                            <?php foreach ($cidrList as $c): ?><div><?= e($c) ?></div><?php endforeach; ?>
+                        </td>
+                        <td><?= e((string) $rule['comment']) ?></td>
+                        <td class="ta-r" style="white-space:nowrap">
+                            <a class="btn btn-sm" href="/system/firewall?edit=<?= (int) $rule['id'] ?>">Edit</a>
+                            <form method="post" action="/system/firewall/rules/delete" style="display:inline">
                                 <?= csrf() ?>
-                                <input type="hidden" name="action" value="<?= $rule['action'] === 'ALLOW' ? 'delete-allow' : 'delete-deny' ?>">
-                                <input type="hidden" name="port" value="<?= e(explode('/', $rule['spec'])[0]) ?>">
-                                <input type="hidden" name="proto" value="<?= e(explode('/', $rule['spec'])[1] ?? 'udp') ?>">
-                                <input type="hidden" name="from" value="<?= e($rule['from']) ?>">
-                                <button class="btn btn-sm btn-danger" data-confirm-btn="<?= \App\Controllers\FirewallController::isLowPort($rule['spec']) ? 'WARNING: this is an SSH/web management port. Deleting it while the firewall is active can lock you out of the server. Delete anyway?' : 'Delete this rule?' ?>">Delete</button>
+                                <input type="hidden" name="id" value="<?= (int) $rule['id'] ?>">
+                                <button class="btn btn-sm btn-danger" data-confirm-btn="<?= \App\Controllers\FirewallController::isLowPort((string) $rule['port']) ? 'WARNING: this is an SSH/web rule. Removing it and applying can lock you out of the server. Remove anyway?' : 'Remove this rule from the config?' ?>">Delete</button>
                             </form>
                         </td>
                     </tr>
@@ -54,33 +175,34 @@
                 </tbody>
             </table>
         </div>
+        <p class="hint mt-3 mb-0">Rules are staged: edit freely, then Preview and Apply. Rollback restores the last applied state.</p>
     </div>
 </div>
 
 <div class="card mb-3">
-    <div class="card-head"><h2>Zones</h2><span class="hint">Named groups of IP addresses - open or block ports only for those addresses</span></div>
+    <div class="card-head"><h2>Zones</h2><span class="hint">Named groups of IP addresses</span></div>
     <div class="card-body">
-        <?php $editing = $editing ?? null; ?>
+        <?php $editingZone = $editingZone ?? null; ?>
         <form method="post" action="/system/firewall/zones/save" class="mb-3">
             <?= csrf() ?>
-            <input type="hidden" name="id" value="<?= (int) ($editing['id'] ?? 0) ?>">
+            <input type="hidden" name="id" value="<?= (int) ($editingZone['id'] ?? 0) ?>">
             <div class="form-grid">
                 <div class="field">
-                    <label>Zone name<?= !empty($editing) ? ' (editing)' : '' ?></label>
-                    <input type="text" name="name" value="<?= e((string) ($editing['name'] ?? '')) ?>" placeholder="e.g. Office HQ" required>
+                    <label>Zone name<?= !empty($editingZone) ? ' (editing)' : '' ?></label>
+                    <input type="text" name="name" value="<?= e((string) ($editingZone['name'] ?? '')) ?>" placeholder="e.g. Office HQ" required>
                 </div>
                 <div class="field">
                     <label>Note (optional)</label>
-                    <input type="text" name="note" value="<?= e((string) ($editing['note'] ?? '')) ?>" placeholder="e.g. Main office internet">
+                    <input type="text" name="note" value="<?= e((string) ($editingZone['note'] ?? '')) ?>" placeholder="e.g. Main office internet">
                 </div>
             </div>
             <div class="field">
                 <label>IP addresses / ranges - one per line</label>
-                <textarea name="cidrs" rows="3" placeholder="103.10.0.0/24&#10;41.208.5.12" class="mono"><?= e(str_replace("\n", "\n", (string) ($editing['cidrs'] ?? ''))) ?></textarea>
+                <textarea name="cidrs" rows="3" placeholder="103.10.0.0/24&#10;41.208.5.12" class="mono"><?= e((string) ($editingZone['cidrs'] ?? '')) ?></textarea>
                 <span class="hint">Single IPs or CIDR ranges like 103.10.0.0/24.</span>
             </div>
-            <button class="btn btn-primary mt-2"><?= !empty($editing) ? 'Save zone' : 'Add zone' ?></button>
-            <?php if (!empty($editing)): ?>
+            <button class="btn btn-primary mt-2"><?= !empty($editingZone) ? 'Save zone' : 'Add zone' ?></button>
+            <?php if (!empty($editingZone)): ?>
                 <a class="btn btn-sm mt-2" href="/system/firewall">Cancel</a>
             <?php endif; ?>
         </form>
@@ -114,7 +236,7 @@
                                 </form>
                             </td>
                             <td class="ta-r">
-                                <a class="btn btn-sm" href="/system/firewall?edit=<?= (int) $zone['id'] ?>">Edit</a>
+                                <a class="btn btn-sm" href="/system/firewall?zoneedit=<?= (int) $zone['id'] ?>">Edit</a>
                                 <form method="post" action="/system/firewall/zones/delete" style="display:inline">
                                     <?= csrf() ?>
                                     <input type="hidden" name="id" value="<?= (int) $zone['id'] ?>">
@@ -130,84 +252,18 @@
     </div>
 </div>
 
-<div class="card mb-3">
-    <div class="card-head"><h2>Add a custom rule</h2></div>
-    <div class="card-body">
-        <form method="post" action="/system/firewall/add" class="form-inline">
-            <?= csrf() ?>
-            <div class="form-grid">
-                <?php echo field_text('rule_port', 'Port or range', '', [
-                    'placeholder' => 'e.g. 5072 or 16384:16392',
-                    'required' => true,
-                    'hint' => 'A single port or a range like 16384:16392. Ports below 1024 are protected.',
-                ]); ?>
-                <div class="field">
-                    <label>Protocol</label>
-                    <select name="rule_proto">
-                        <option value="udp">UDP</option>
-                        <option value="tcp">TCP</option>
-                    </select>
-                </div>
-                <div class="field">
-                    <label>Action</label>
-                    <select name="rule_action">
-                        <option value="allow">Allow (open)</option>
-                        <option value="deny">Deny (block)</option>
-                    </select>
-                    <span class="hint">Deny blocks the port even if another rule allows it.</span>
-                </div>
-            </div>
-            <button class="btn btn-primary mt-3">Add rule</button>
-        </form>
-    </div>
-</div>
+<script>
+document.addEventListener('DOMContentLoaded', function () {
+    var fill = document.getElementById('fwZoneFill');
+    var box = document.getElementById('fwSources');
+    if (fill && box) {
+        var map = <?= json_encode($zoneCidrs) ?>;
+        fill.addEventListener('change', function () {
+            var cidrs = map[fill.value] || [];
+            box.value = cidrs.join('\n');
+        });
+    }
+});
+</script>
 
-<div class="card">
-    <div class="card-head"><h2>Required ports</h2></div>
-    <div class="card-body">
-        <div class="table-wrap">
-            <table>
-                <thead><tr><th>Port</th><th>Protocol</th><th>Purpose</th><th>Action</th></tr></thead>
-                <tbody>
-                <?php $purposes = ['SIP phone port (all tenants)', 'SIP TCP', 'SIP TLS', 'RTP media range']; $i = 0; ?>
-                <?php foreach ($requiredPorts as $spec): $isRange = is_string($spec); ?>
-                    <?php
-                    if ($isRange) { [$range, $proto] = explode('|', $spec); $display = $range; }
-                    else { [$port, $proto] = $spec; $display = (string) $port; }
-                    $purpose = $purposes[$i] ?? 'Panel port'; $i++;
-                    ?>
-                    <tr>
-                        <td class="mono"><?= e($display) ?></td>
-                        <td class="mono"><?= e($proto) ?></td>
-                        <td><?= e($purpose) ?></td>
-                        <td>
-                            <form method="post" action="/system/firewall" style="display:inline">
-                                <?= csrf() ?>
-                                <input type="hidden" name="action" value="allow">
-                                <input type="hidden" name="port" value="<?= e($isRange ? $range : $port) ?>">
-                                <input type="hidden" name="proto" value="<?= e($proto) ?>">
-                                <button class="btn btn-sm btn-primary">Open</button>
-                            </form>
-                            <form method="post" action="/system/firewall" style="display:inline">
-                                <?= csrf() ?>
-                                <input type="hidden" name="action" value="delete-allow">
-                                <input type="hidden" name="port" value="<?= e($isRange ? $range : $port) ?>">
-                                <input type="hidden" name="proto" value="<?= e($proto) ?>">
-                                <button class="btn btn-sm btn-danger" data-confirm-btn="Close this port? Phones or calls may stop working.">Close</button>
-                            </form>
-                        </td>
-                    </tr>
-                <?php endforeach; ?>
-                </tbody>
-            </table>
-        </div>
-        <p class="hint mt-3 mb-0">Open ports before pointing phones at them. Internal Asterisk listeners (5070+) must stay blocked from the internet - only the SIP proxy port above should be public.</p>
-    </div>
-    <div class="card-foot">
-        <form method="post" action="/system/firewall/all">
-            <?= csrf() ?>
-            <button class="btn btn-primary">Open all required ports</button>
-        </form>
-    </div>
-</div>
 <?php endif; ?>

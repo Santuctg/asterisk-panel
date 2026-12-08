@@ -22,9 +22,32 @@ foreach ([
     'roles', 'tenant_login_bans', 'cdr', 'cdr_import_log', 'trunk_status_history',
     'extension_status_history', 'server_stats_history', 'announcements',
     'outbound_route_schedules', 'audit_log', 'webphone_login_throttles', 'settings', 'contacts',
-    'asterisk_instances', 'firewall_zones',
+    'asterisk_instances', 'firewall_zones', 'firewall_rules',
 ] as $table) {
     $ensureTable($table);
+}
+
+// The declarative firewall config starts from the ports this panel needs.
+// Seeded once; from then on the Rules table on System -> Firewall is the
+// source of truth and Apply makes UFW match it.
+$ensureTable('firewall_rules');
+if ((int) $db->scalar('SELECT COUNT(*) FROM firewall_rules') === 0) {
+    $rtpPort = \App\Core\Config::get('asterisk.rtp_start', 10000) . ':' . \App\Core\Config::get('asterisk.rtp_end', 20000);
+    $sipPort = (string) \App\Services\SipProxyManager::LISTEN_PORT();
+    foreach ([
+        ['ssh', 'allow', 'tcp', '22', '', 'SSH standard port'],
+        ['ssh', 'allow', 'tcp', '2222', '', 'SSH panel port'],
+        ['web', 'allow', 'tcp', '80', '', 'HTTP'],
+        ['web', 'allow', 'tcp', '443', '', 'HTTPS'],
+        ['sip', 'allow', 'udp', $sipPort, '', 'SIP phone port (all tenants)'],
+        ['rtp', 'allow', 'udp', $rtpPort, '', 'RTP media range'],
+    ] as $row) {
+        $db->insert('firewall_rules', [
+            'purpose' => $row[0], 'action' => $row[1], 'proto' => $row[2],
+            'port' => $row[3], 'sources' => $row[4], 'comment' => $row[5],
+            'created_at' => date('Y-m-d H:i:s'),
+        ]);
+    }
 }
 
 // Outbound calling is denied by default and enabled per extension by assigning

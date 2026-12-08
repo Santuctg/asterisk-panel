@@ -36,26 +36,9 @@ $check(is_file(BASE_PATH . '/themes/default/views/system/firewall.php'), 'the fi
 $routes = file_get_contents(BASE_PATH . '/resources/routes.php');
 $check(str_contains($routes, '/system/firewall'), 'the firewall route is registered');
 $nav = file_get_contents(BASE_PATH . '/themes/default/layouts/app.php');
-$layouts = file_get_contents(BASE_PATH . '/themes/default/layouts/app.php');
-$check(str_contains($layouts, '/system/firewall'), 'the firewall page is linked in navigation');
+$check(str_contains($nav, '/system/firewall'), 'the firewall page is linked in navigation');
 $controller = file_get_contents(BASE_PATH . '/app/Controllers/FirewallController.php');
 $check(str_contains($controller, 'isSuperAdmin'), 'firewall management is superadmin-only');
-
-// 2. requiredPorts returns flat specs: [port, proto] arrays and 'range|udp'
-//    strings - a nested array broke the RTP row rendering.
-$rc = new ReflectionClass(App\Controllers\FirewallController::class);
-$rp = $rc->getMethod('requiredPorts');
-$fw = $rc->newInstance();
-$db->insert('settings', ['tenant_id' => null, 'key' => 'sip_udp_port', 'value' => '5060']);
-$db->insert('settings', ['tenant_id' => null, 'key' => 'sip_tcp_enabled', 'value' => '1']);
-$db->insert('settings', ['tenant_id' => null, 'key' => 'sip_tcp_port', 'value' => '5061']);
-$db->insert('settings', ['tenant_id' => null, 'key' => 'sip_tls_enabled', 'value' => '1']);
-$db->insert('settings', ['tenant_id' => null, 'key' => 'sip_tls_port', 'value' => '5062']);
-$ports = $rp->invoke($fw);
-$check($ports[0] === [5060, 'udp'], 'the phone port is a [port, proto] pair');
-$check($ports[1] === [5061, 'tcp'], 'the TCP port is a [port, proto] pair');
-$check($ports[2] === [5062, 'tcp'], 'the TLS port is a [port, proto] pair');
-$check($ports[3] === '10000:20000|udp', 'the RTP range is a range string, not a nested array');
 
 // 3. Live ufw status output is parsed into a rule list for the page.
 $sample = "Status: active\n\nTo                         Action      From\n--                         ------      ----\n5060/udp                   ALLOW       Anywhere                   # Asterisk Panel\n10000:20000/udp            ALLOW       Anywhere                   # Asterisk Panel\n22/tcp                     ALLOW       Anywhere                   # Asterisk Panel management\n5072/udp                   DENY        Anywhere                   # manual block\n5060/udp (v6)              ALLOW       Anywhere (v6)\n";
@@ -72,11 +55,12 @@ $check(str_contains($helper, '>= 1') && !str_contains($helper, '>= 1024'),
 // 4. The page offers a manual add-rule form and a live rules table.
 $view = file_get_contents(BASE_PATH . '/themes/default/views/system/firewall.php');
 $check(str_contains($view, 'Add rule') && str_contains($view, 'foreach ($rules as $rule)'),
-    'the view lists live rules and has a manual add form');
+    'the view lists rules and has an add form');
 
 // 5. Zones: named groups of CIDRs, applied to ports as scoped rules.
 $schema = file_get_contents(BASE_PATH . '/resources/config/schema.php');
 $check(str_contains($schema, 'firewall_zones'), 'the firewall_zones table exists');
+$check(str_contains($schema, 'firewall_rules'), 'the declarative firewall_rules table exists');
 $helper = file_get_contents(BASE_PATH . '/scripts/firewall-helper.sh');
 $check(str_contains($helper, 'allow-from') && str_contains($helper, 'deny-from')
     && str_contains($helper, 'delete-allow-from') && str_contains($helper, 'delete-deny-from'),
@@ -91,6 +75,42 @@ $routes = file_get_contents(BASE_PATH . '/resources/routes.php');
 $check(str_contains($routes, '/system/firewall/zones'), 'zone routes are registered');
 $check(str_contains($view, 'Zones'), 'the firewall view shows zones');
 $check(str_contains($view, '$zonePorts'), 'the view lists each zone\'s applied ports');
+
+// 7. Declarative config workflow: policy card, staged changes, apply/rollback.
+$check(str_contains($helper, 'default-incoming') && str_contains($helper, 'default-outgoing'),
+    'the helper can set UFW default policies');
+$fwRc = new ReflectionClass(App\Controllers\FirewallController::class);
+foreach (['savePolicy', 'saveRule', 'deleteRule', 'applyChanges', 'rollback', 'diffRules'] as $m) {
+    $check($fwRc->hasMethod($m), 'the firewall controller has ' . $m . '()');
+}
+$routes = file_get_contents(BASE_PATH . '/resources/routes.php');
+$check(str_contains($routes, '/system/firewall/policy')
+    && str_contains($routes, '/system/firewall/rules/save')
+    && str_contains($routes, '/system/firewall/apply')
+    && str_contains($routes, '/system/firewall/rollback'),
+    'policy, rules, apply and rollback routes are registered');
+$check(str_contains($view, 'Default incoming') && str_contains($view, 'Default outgoing')
+    && str_contains($view, 'Preview') && str_contains($view, 'Validate')
+    && str_contains($view, 'Rollback'),
+    'the view has the policy card and staged-change buttons');
+$mig = file_get_contents(BASE_PATH . '/scripts/migrate.php');
+$check(str_contains($mig, 'firewall_rules'), 'migrate ensures and seeds firewall_rules');
+
+// 8. Diff: desired state vs live rules decides what Apply runs.
+$desired = [
+    ['action' => 'allow', 'proto' => 'udp', 'port' => '5060', 'from' => ''],
+    ['action' => 'allow', 'proto' => 'both', 'port' => '53', 'from' => '127.0.0.1/32'],
+];
+$live = [
+    ['action' => 'allow', 'proto' => 'udp', 'port' => '5060', 'from' => ''],
+    ['action' => 'deny', 'proto' => 'udp', 'port' => '5072', 'from' => ''],
+];
+$diff = App\Controllers\FirewallController::diffRules(
+    App\Controllers\FirewallController::desiredEntries($desired),
+    $live
+);
+$check(count($diff['add']) === 2 && count($diff['remove']) === 1,
+    'the diff expands "both" and removes rules missing from the config');
 
 // 6. Rule parsing keeps the source column so zone rules can be deleted.
 $sample2 = "5060/udp                   ALLOW IN    103.10.0.0/24            # Asterisk Panel\n";

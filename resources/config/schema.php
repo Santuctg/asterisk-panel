@@ -462,6 +462,18 @@ return [
             UNIQUE(name)
         )',
 
+    'firewall_rules' => '
+        CREATE TABLE IF NOT EXISTS firewall_rules (
+            id         INTEGER PRIMARY KEY AUTOINCREMENT,
+            purpose    VARCHAR(60) NOT NULL DEFAULT "",
+            action     VARCHAR(10) NOT NULL DEFAULT "allow",
+            proto      VARCHAR(4)  NOT NULL DEFAULT "udp",
+            port       VARCHAR(20) NOT NULL,
+            sources    TEXT,
+            comment    VARCHAR(255),
+            created_at DATETIME
+        )',
+
     'audit_log' => '
         CREATE TABLE IF NOT EXISTS audit_log (
             id         INTEGER PRIMARY KEY AUTOINCREMENT,
