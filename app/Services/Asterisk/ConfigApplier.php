@@ -35,10 +35,13 @@ final class ConfigApplier
             $generator = new ConfigGenerator($instance);
             $files = $feature === 'all' ? $generator->generateAll() : $generator->generateFor($feature);
 
-            // Keep the shared SIP proxy's domain -> instance table current.
+            // Keep the shared SIP proxy's routing table and listeners current.
             try {
+                $routes = SipProxyManager::routes();
                 @file_put_contents('/etc/kamailio/tenant-routes.conf',
-                    SipProxyManager::renderRoutes(SipProxyManager::routes()));
+                    SipProxyManager::renderRoutes($routes));
+                @file_put_contents('/etc/kamailio/kamailio.cfg',
+                    SipProxyManager::kamailioConfig(SipProxyManager::renderRoutes($routes)));
             } catch (\Throwable) {
                 // Kamailio is optional: a direct-port install has no config dir.
             }

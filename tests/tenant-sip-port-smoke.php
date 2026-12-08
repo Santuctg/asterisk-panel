@@ -30,9 +30,9 @@ $gen = new App\Services\Asterisk\ConfigGenerator();
 $ports = $gen->renderPjsipPort();
 // Under the multiport proxy, the shared instance binds its global UDP port
 // only; tenant web ports belong to Kamailio.
-$check(str_contains($ports, "[panel-transport-udp]\ntype = transport\nprotocol = udp\nbind = 0.0.0.0:5060")
+$check(str_contains($ports, "[panel-transport-udp]\ntype = transport\nprotocol = udp\nbind = 0.0.0.0:5070")
     && !str_contains($ports, 'panel-transport-udp-5070'),
-    'the shared instance binds only its own UDP port; web ports belong to the proxy');
+    'the shared instance binds its internal port (5070), never the phone port');
 
 $endpoints = $gen->renderPjsipEndpoints();
 $check(str_contains($endpoints, "[1001@a.example.test](endpoint_basic)\ncontext = tenant_a"),

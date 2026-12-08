@@ -161,7 +161,7 @@ final class ConfigGenerator
         $settings = SipPort::settings();
         $scoped = $this->scopeTenantId !== null;
         $effective = $scoped ? SipPort::forTenant($this->scopeTenantId) : $settings;
-        $udpPort = $scoped ? $this->instancePort('udp') : $settings['udp_port'];
+        $udpPort = $scoped ? $this->instancePort('udp') : \App\Services\SipProxyManager::internalPort(0);
         $tcpPort = $scoped ? $this->instancePort('tcp') : $settings['tcp_port'];
         $tlsPort = $scoped ? $this->instancePort('tls') : $settings['tls_port'];
 
