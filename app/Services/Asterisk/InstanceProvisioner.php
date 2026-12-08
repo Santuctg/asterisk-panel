@@ -223,6 +223,7 @@ UNIT . "\n";
     /** @return list<array{0: string, 1: int, 2: string, 3: string}> dir, mode, owner, group */
     public function requiredDirectories(): array
     {
+        $mohRoot = rtrim((string) Config::get('asterisk.moh_path', '/var/lib/asterisk/moh'), '/');
         return [
             // mkdir -p creates every missing parent as root:root 0750, which
             // locks the Asterisk user out of the directories below it.
@@ -237,6 +238,9 @@ UNIT . "\n";
             [$this->logDir(), 0750, 'asterisk', 'asterisk'],
             [dirname($this->runDir()), 0755, 'asterisk', 'asterisk'],
             [$this->runDir(), 0750, 'asterisk', 'asterisk'],
+            // Music-on-hold files are read from the shared sounds tree.
+            [$mohRoot . '/' . $this->context(), 0755, 'asterisk', 'asterisk'],
+            [$mohRoot . '/' . $this->context() . '/default', 0755, 'asterisk', 'asterisk'],
         ];
     }
 

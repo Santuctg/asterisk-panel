@@ -68,11 +68,10 @@ final class AsteriskInstance
         }
         // Repair the port even when the instance row already exists: an
         // instance can never share the main listener or run without one.
-        $shared = SipPort::configured();
         $sipPort = (int) ($tenant['sip_port'] ?? 0);
-        if ($sipPort <= 0 || $sipPort === $shared || !SipPort::valid((string) $sipPort)) {
+        if ($sipPort <= 0 || in_array($sipPort, self::reservedSipPorts(), true) || !SipPort::valid((string) $sipPort)) {
             $db->update('tenants', $tenantId, [
-                'sip_port'   => self::freeSipPort($tenantId, $shared),
+                'sip_port'   => self::freeSipPort($tenantId),
                 'updated_at' => date('Y-m-d H:i:s'),
             ]);
         }
@@ -103,12 +102,21 @@ final class AsteriskInstance
         return (int) ($this->data['id'] ?? 0);
     }
 
-    /** First SIP port not used by the shared listener, TCP/TLS or another tenant. */
-    private static function freeSipPort(int $tenantId, int $shared): int
+    /** Ports an isolated instance must never claim: the standard ones plus the shared listeners. */
+    private static function reservedSipPorts(): array
+    {
+        $settings = SipPort::settings();
+        return array_values(array_unique([
+            5060, 5061,
+            (int) $settings['udp_port'], (int) $settings['tcp_port'], (int) $settings['tls_port'],
+        ]));
+    }
+
+    /** First SIP port not used by the shared listener, the standard ports or another tenant. */
+    private static function freeSipPort(int $tenantId): int
     {
         $db = App::getInstance()->db();
-        $settings = SipPort::settings();
-        $reserved = [$shared, (int) $settings['tcp_port'], (int) $settings['tls_port']];
+        $reserved = self::reservedSipPorts();
         for ($port = max(1024, 5060 + $tenantId); $port <= 65535; $port++) {
             if (in_array($port, $reserved, true) || !SipPort::valid((string) $port)) {
                 continue;

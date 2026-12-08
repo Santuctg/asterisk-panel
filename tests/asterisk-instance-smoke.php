@@ -59,4 +59,11 @@ $repaired = (int) $db->scalar('SELECT sip_port FROM tenants WHERE id = ?', [$b])
 $check($repaired > 0 && $repaired !== App\Services\Asterisk\SipPort::configured(),
     're-provisioning repairs a missing SIP port on an existing instance');
 
+// 5060/5061 belong to the main Asterisk even when the global setting moved.
+$db->update('tenants', $b, ['sip_port' => 5060]);
+App\Services\Asterisk\AsteriskInstance::ensureForTenant($b);
+$check((int) $db->scalar('SELECT sip_port FROM tenants WHERE id = ?', [$b]) !== 5060
+    && (int) $db->scalar('SELECT sip_port FROM tenants WHERE id = ?', [$b]) !== 5061,
+    're-provisioning moves an instance off the standard SIP ports');
+
 echo "Asterisk instance smoke checks passed.\n";

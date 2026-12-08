@@ -69,6 +69,8 @@ $check(in_array(['/run/asterisk/tenants', 0755, 'asterisk', 'asterisk'], $dirs, 
     'every runtime parent directory is owned by Asterisk');
 $check(in_array(['/etc/asterisk/tenants/acme/asterisk_panel', 02775, 'www-data', 'asterisk'], $dirs, true),
     'the managed config directory stays web-writable');
+$check(in_array(['/var/lib/asterisk/moh/acme/default', 0755, 'asterisk', 'asterisk'], $dirs, true),
+    'the instance music-on-hold directory is created');
 $check(str_contains($p->tmpfilesConf(), 'd /run/asterisk/tenants/acme 0750 asterisk asterisk -'),
     'tmpfiles recreates the runtime directory after a reboot');
 
