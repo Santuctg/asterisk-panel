@@ -151,7 +151,7 @@ final class ProvisioningService
             'SIP_SERVER'   => $sipHost,
             // Phones register on the shared proxy port; trunks keep direct ports.
             // Every phone authenticates on the single global SIP port.
-            'SIP_PORT'     => SipProxyManager::LISTEN_PORT,
+            'SIP_PORT'     => SipProxyManager::LISTEN_PORT(),
             'PROXY'        => $sipHost,
             'REGISTRAR'    => $sipHost,
             'NAME'         => $e['name'] ?? ($d['description'] ?? 'Phone'),

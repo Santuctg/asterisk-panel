@@ -13,9 +13,9 @@ $check = static function (bool $ok, string $label): void {
 };
 
 // Phones share one port via the proxy; tenant ports are internal and unique.
-$check(defined('App\Services\SipProxyManager::LISTEN_PORT')
-    && App\Services\SipProxyManager::LISTEN_PORT === 5060,
-    'the shared phone port is 5060');
+$check(method_exists('App\Services\SipProxyManager', 'LISTEN_PORT')
+    && App\Services\SipProxyManager::LISTEN_PORT() === 5060,
+    'the shared phone port defaults to 5060');
 $check(is_file(BASE_PATH . '/scripts/install-sip-proxy.sh'),
     'the proxy installer exists');
 $provisioning = file_get_contents(BASE_PATH . '/app/Services/ProvisioningService.php');

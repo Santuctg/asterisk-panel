@@ -319,14 +319,10 @@ final class SystemController extends BaseController
         }
         date_default_timezone_set($timezone);
         // SIP transports are global: one phone port for every tenant, and the
-        // TCP/TLS transports apply system-wide.
+        // TCP/TLS transports apply system-wide. Changing the phone port takes
+        // effect on Apply config (Kamailio + instances restart).
         if ($this->app->auth()->isSuperAdmin()) {
-            $sipPort = $request->str('sip_udp_port', (string) \App\Services\SipProxyManager::LISTEN_PORT);
-            // The phone port is fixed by the proxy; only TCP/TLS are saved.
-            if ((int) $sipPort !== \App\Services\SipProxyManager::LISTEN_PORT) {
-                Flash::error('SIP UDP port is fixed at ' . \App\Services\SipProxyManager::LISTEN_PORT . ' - the shared port every phone uses.');
-                return Response::redirect('/system/settings');
-            }
+            $sipPort = $request->str('sip_udp_port', (string) \App\Services\SipProxyManager::LISTEN_PORT());
             $tcpPort = $request->str('sip_tcp_port', (string) SipPort::TCP_DEFAULT);
             $tlsPort = $request->str('sip_tls_port', (string) SipPort::TLS_DEFAULT);
             if (!SipPort::valid($sipPort) || !SipPort::valid($tcpPort) || !SipPort::valid($tlsPort)) {
@@ -344,7 +340,7 @@ final class SystemController extends BaseController
                 Flash::error('A SIP trunk still uses the transport you are trying to disable. Change that trunk first.');
                 return Response::redirect('/system/settings');
             }
-            $this->saveGlobalSetting('sip_udp_port', (string) \App\Services\SipProxyManager::LISTEN_PORT);
+            $this->saveGlobalSetting('sip_udp_port', $sipPort);
             $this->saveGlobalSetting('sip_tcp_enabled', $tcpEnabled ? '1' : '0');
             $this->saveGlobalSetting('sip_tcp_port', $tcpPort);
             $this->saveGlobalSetting('sip_tls_enabled', $tlsEnabled ? '1' : '0');

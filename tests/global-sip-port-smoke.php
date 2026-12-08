@@ -13,19 +13,19 @@ $check = static function (bool $ok, string $label): void {
 };
 
 // One global phone port; no per-tenant web ports anywhere.
-$check(defined('App\Services\SipProxyManager::LISTEN_PORT')
-    && App\Services\SipProxyManager::LISTEN_PORT === 5060,
+$check(method_exists('App\Services\SipProxyManager', 'LISTEN_PORT')
+    && App\Services\SipProxyManager::LISTEN_PORT() === 5060,
     'the single phone port is 5060');
 $check(method_exists('App\Services\SipProxyManager', 'proxyPorts')
     && App\Services\SipProxyManager::proxyPorts() === [5060],
     'the proxy listens only on the global port');
 $provisioning = file_get_contents(BASE_PATH . '/app/Services/ProvisioningService.php');
-$check(str_contains($provisioning, 'LISTEN_PORT') && !str_contains($provisioning, 'tenantPort'),
+$check(str_contains($provisioning, 'LISTEN_PORT()') && !str_contains($provisioning, 'tenantPort'),
     'provisioning hands every phone the global port');
 $settingsView = file_get_contents(BASE_PATH . '/themes/default/views/system/settings.php');
-$check(!str_contains($settingsView, "'sip_udp_port'")
-    && str_contains($settingsView, "'sip_tcp_enabled'") && str_contains($settingsView, "'sip_tls_enabled'"),
-    'the settings card has global TCP/TLS switches but no per-tenant UDP port field');
+$check(str_contains($settingsView, "'sip_udp_port'") && str_contains($settingsView, "'sip_tcp_enabled'")
+    && str_contains($settingsView, "'sip_tls_enabled'"),
+    'the settings card has an editable global UDP port plus TCP/TLS switches');
 $systemController = file_get_contents(BASE_PATH . '/app/Controllers/SystemController.php');
 $check(substr_count($systemController, "'sip_udp_port'") <= 2
     && !str_contains($systemController, "UPDATE tenants SET sip_port"),

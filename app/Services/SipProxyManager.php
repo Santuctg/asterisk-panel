@@ -17,7 +17,20 @@ use App\Services\Asterisk\SipPort;
  */
 final class SipProxyManager
 {
-    public const LISTEN_PORT = 5060;
+    public const DEFAULT = 5060;
+
+    /** The phone port: saved global setting (default 5060), applied to the proxy. */
+    public static function LISTEN_PORT(): int
+    {
+        try {
+            $port = (int) App::getInstance()->db()->scalar(
+                "SELECT value FROM settings WHERE tenant_id IS NULL AND `key` = 'sip_udp_port' ORDER BY id DESC LIMIT 1"
+            );
+        } catch (\Throwable) {
+            $port = 0;
+        }
+        return ($port >= 1024 && $port <= 65535) ? $port : self::DEFAULT;
+    }
     /** Port offset for a tenant's internal Asterisk listener (auto-assigned). */
     public const INTERNAL_BASE = 5070;
 
@@ -53,7 +66,7 @@ final class SipProxyManager
     /** Every port the proxy must listen on: the shared default + tenant web ports. */
     public static function proxyPorts(): array
     {
-        $ports = [self::LISTEN_PORT];
+        $ports = [self::LISTEN_PORT()];
         try {
             foreach (App::getInstance()->db()->all('SELECT DISTINCT sip_port FROM tenants WHERE sip_port IS NOT NULL AND enabled = 1') as $row) {
                 $port = (int) $row['sip_port'];
@@ -148,8 +161,8 @@ final class SipProxyManager
     /** Full kamailio.cfg: listeners on every proxy port + generated tenant route table. */
     public static function kamailioConfig(string $routes): string
     {
-        $listeners = ['listen=udp:0.0.0.0:' . self::LISTEN_PORT];
-        foreach (array_diff(self::proxyPorts(), [self::LISTEN_PORT]) as $port) {
+        $listeners = ['listen=udp:0.0.0.0:' . self::LISTEN_PORT()];
+        foreach (array_diff(self::proxyPorts(), [self::LISTEN_PORT()]) as $port) {
             $listeners[] = "listen=udp:0.0.0.0:{$port}";
         }
         $listenBlock = implode("\n", $listeners);

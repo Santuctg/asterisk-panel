@@ -27,8 +27,10 @@ $s = static fn (string $k, string $d = '') => $settings[$k] ?? $d;
         <div class="form-grid">
             <div class="field">
                 <label>SIP UDP port (phones)</label>
-                <div><?= e((string) \App\Services\SipProxyManager::LISTEN_PORT) ?></div>
-                <span class="hint">Fixed. Every phone from every tenant registers on this port; the SIP proxy routes each by tenant domain.</span>
+                <?php echo field_text('sip_udp_port', '', (string) \App\Services\SipProxyManager::LISTEN_PORT(), [
+                    'type' => 'number', 'min' => 1024, 'max' => 65535,
+                    'hint' => 'Every phone from every tenant registers on this port; the SIP proxy routes each by tenant domain.',
+                ]); ?>
             </div>
             <?php
             $sipFields = [
@@ -53,7 +55,7 @@ $s = static fn (string $k, string $d = '') => $settings[$k] ?? $d;
             endforeach;
             ?>
         </div>
-        <p class="hint mt-3 mb-0">One global setting for every tenant. Internal per-instance listeners are assigned automatically. Transport changes require an Asterisk restart to rebind.</p>
+        <p class="hint mt-3 mb-0">One global setting for every tenant. Internal per-instance listeners are assigned automatically. Changing the UDP phone port or transports requires Apply config + Asterisk restart to rebind.</p>
     </div>
 </div>
 <?php endif; ?>
