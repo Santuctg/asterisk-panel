@@ -21,15 +21,16 @@ $globals = App\Services\Asterisk\SipPort::forTenant(null);
 $check($globals['udp_port'] === 5060, 'global settings still exist as defaults');
 $check(!empty($globals['inherited']['udp_port']), 'global values are marked as inherited defaults');
 
-// Tenant overrides are stored in the settings table with tenant scope.
-App\Core\Config::set('app.test', 'x');
-$db->insert('settings', ['tenant_id' => $tid, 'key' => 'sip_udp_port', 'value' => '5080']);
+// The tenants.sip_port column is authoritative for UDP.
+$db->run('UPDATE tenants SET sip_port = 5080 WHERE id = ?', [$tid]);
 $db->insert('settings', ['tenant_id' => $tid, 'key' => 'sip_tcp_enabled', 'value' => '0']);
 $db->insert('settings', ['tenant_id' => $tid, 'key' => 'sip_tls_enabled', 'value' => '1']);
 $db->insert('settings', ['tenant_id' => $tid, 'key' => 'sip_tls_port', 'value' => '5081']);
+// A stale UDP settings override must not contradict the column.
+$db->insert('settings', ['tenant_id' => $tid, 'key' => 'sip_udp_port', 'value' => '6060']);
 $custom = App\Services\Asterisk\SipPort::forTenant($tid);
 $check($custom['udp_port'] === 5080 && empty($custom['tcp_enabled']) && $custom['tls_port'] === 5081,
-    'a tenant override replaces the inherited value');
+    'the tenants.sip_port column wins over any stale UDP settings override');
 $check(empty($custom['inherited']['udp_port']) && empty($custom['inherited']['tls_port'])
     && !empty($custom['inherited']['tcp_port']),
     'overridden keys are marked, the rest stay inherited');

@@ -90,7 +90,21 @@ final class SipPort
         if ($tenantId === null || $tenantId <= 0) {
             return $defaults;
         }
-        $keys = ['sip_udp_port' => 'udp_port', 'sip_tcp_enabled' => 'tcp_enabled',
+        // The tenants.sip_port column is authoritative for UDP (single source
+        // of truth with ConfigGenerator/provisioning); the settings override
+        // for UDP was a second source that could contradict it.
+        try {
+            $db = App::getInstance()->db();
+            $columnPort = $db->scalar('SELECT sip_port FROM tenants WHERE id = ?', [$tenantId]);
+            if ((string) ($columnPort ?? '') !== '') {
+                $defaults['udp_port'] = (int) $columnPort;
+                $defaults['inherited']['udp_port'] = false;
+                unset($keys['sip_udp_port']);
+            }
+        } catch (\Throwable) {
+            // Older schema without the column.
+        }
+        $keys = ['sip_tcp_enabled' => 'tcp_enabled',
                  'sip_tcp_port' => 'tcp_port', 'sip_tls_enabled' => 'tls_enabled',
                  'sip_tls_port' => 'tls_port'];
         try {
@@ -107,8 +121,6 @@ final class SipPort
                 unset($defaults['inherited'][$field]);
                 if (str_ends_with($field, '_enabled')) {
                     $defaults[$field] = (string) $value === '1';
-                } elseif ($field === 'udp_port') {
-                    $defaults[$field] = (int) $value;
                 } else {
                     $defaults[$field] = (int) $value;
                 }

@@ -318,6 +318,7 @@ final class SystemController extends BaseController
                 $ports = [];
                 $tcpPort = null;
                 $tlsPort = null;
+                $udpPort = null;
                 foreach (['udp' => 'sip_udp_port', 'tcp' => 'sip_tcp_port', 'tls' => 'sip_tls_port'] as $protocol => $portKey) {
                     $enabled = $request->bool("sip_{$protocol}_enabled", true);
                     $value = trim($request->str("sip_{$protocol}_port"));
@@ -332,22 +333,36 @@ final class SystemController extends BaseController
                     // only colliding with another tenant is rejected below.
                     if ($value !== '') {
                         $clash = (int) $this->db()->scalar(
-                            'SELECT COUNT(*) FROM settings WHERE tenant_id IS NOT NULL AND tenant_id <> ? AND `key` = ? AND value = ?',
-                            [$tid, $portKey, $value]
+                            "SELECT COUNT(*) FROM tenants WHERE id <> ? AND sip_port = ? AND sip_port IS NOT NULL",
+                            [$tid, (int) $value]
                         );
                         if ($clash > 0) {
                             Flash::error("Port {$value} is already in use by another tenant. Each tenant needs a unique port.");
                             return Response::redirect('/system/settings');
                         }
+                        // 5060 is the shared/default instance's port; a tenant
+                        // may claim it only if no other tenant has it.
+                        $globalClash = (int) $this->db()->scalar(
+                            "SELECT COUNT(*) FROM tenants WHERE id <> ? AND sip_port IS NULL AND enabled = 1",
+                            [$tid]
+                        );
+                        if ((int) $value === \App\Services\Asterisk\SipPort::configured() && $globalClash > 0) {
+                            Flash::error("Port {$value} is the default port and is in use by tenants without their own port. Assign them different ports first.");
+                            return Response::redirect('/system/settings');
+                        }
+                    }
+                    if ($protocol === 'udp') {
+                        // The tenants.sip_port column is the single source of truth.
+                        $this->db()->run('DELETE FROM settings WHERE tenant_id = ? AND `key` = ?', [$tid, $portKey]);
+                        $udpPort = $value === '' ? null : (int) $value;
+                        continue;
                     }
                     if ($protocol === 'tcp') { $tcpPort = $value === '' ? null : (int) $value; }
                     if ($protocol === 'tls') { $tlsPort = $value === '' ? null : (int) $value; }
                     if ($value === '') {
                         // Empty means inherit the global default: remove overrides.
                         $this->db()->run('DELETE FROM settings WHERE tenant_id = ? AND `key` = ?', [$tid, $portKey]);
-                        if ($protocol !== 'udp') {
-                            $this->db()->run('DELETE FROM settings WHERE tenant_id = ? AND `key` = ?', [$tid, "sip_{$protocol}_enabled"]);
-                        }
+                        $this->db()->run('DELETE FROM settings WHERE tenant_id = ? AND `key` = ?', [$tid, "sip_{$protocol}_enabled"]);
                         continue;
                     }
                     $ports[$portKey] = $value;
@@ -356,6 +371,8 @@ final class SystemController extends BaseController
                     Flash::error('SIP TCP and TLS must use different ports.');
                     return Response::redirect('/system/settings');
                 }
+                // UDP: write the authoritative column. Empty = inherit global.
+                $this->db()->run('UPDATE tenants SET sip_port = ?, updated_at = ? WHERE id = ?', [$udpPort, date('Y-m-d H:i:s'), $tid]);
                 foreach ($ports as $key => $value) {
                     $existing = $this->db()->one(
                         'SELECT id FROM settings WHERE tenant_id = ? AND `key` = ? ORDER BY id DESC LIMIT 1', [$tid, $key]
