@@ -180,10 +180,7 @@ final class FirewallController extends BaseController
             return Response::redirect('/system/firewall');
         }
         if ($ok === $total) {
-            $this->app->db()->insert('settings', [
-                'tenant_id' => null, 'key' => 'fw_last_applied',
-                'value' => json_encode($desired), 'created_at' => date('Y-m-d H:i:s'),
-            ]);
+            $this->setSetting($this->app->db(), 'fw_last_applied', json_encode($desired));
             Flash::success('Firewall applied: ' . $total . ' change(s) - UFW now matches the config.');
         } else {
             Flash::error('Applied ' . $ok . ' of ' . $total . ' changes. Check the helper installation.');
@@ -292,10 +289,7 @@ final class FirewallController extends BaseController
             $db->insert('firewall_rules', $row);
             $imported = array_merge($imported, self::desiredEntries([$row]));
         }
-        $db->insert('settings', [
-            'tenant_id' => null, 'key' => 'fw_last_applied',
-            'value' => json_encode($imported), 'created_at' => date('Y-m-d H:i:s'),
-        ]);
+        $this->setSetting($db, 'fw_last_applied', json_encode($imported));
         $this->bumpRevision($db);
         Flash::success('Imported ' . count($groups) . ' rule(s) from live UFW into the config.');
         return Response::redirect('/system/firewall');
@@ -437,13 +431,18 @@ final class FirewallController extends BaseController
         return $v === null ? null : (string) $v;
     }
 
+    /** Insert or update a global setting row. */
+    private function setSetting(\App\Core\Database $db, string $key, string $value): void
+    {
+        $id = $db->scalar('SELECT id FROM settings WHERE tenant_id IS NULL AND `key` = ? ORDER BY id DESC LIMIT 1', [$key]);
+        $id === null
+            ? $db->insert('settings', ['tenant_id' => null, 'key' => $key, 'value' => $value, 'created_at' => date('Y-m-d H:i:s')])
+            : $db->update('settings', (int) $id, ['value' => $value]);
+    }
+
     private function bumpRevision(\App\Core\Database $db): void
     {
-        $current = (int) ($this->setting('fw_revision') ?? 0);
-        $next = $current + 1;
-        $id = $db->scalar('SELECT id FROM settings WHERE tenant_id IS NULL AND `key` = ? ORDER BY id DESC LIMIT 1', ['fw_revision']);
-        $id === null
-            ? $db->insert('settings', ['tenant_id' => null, 'key' => 'fw_revision', 'value' => (string) $next, 'created_at' => date('Y-m-d H:i:s')])
-            : $db->update('settings', (int) $id, ['value' => (string) $next]);
+        $next = (int) ($this->setting('fw_revision') ?? 0) + 1;
+        $this->setSetting($db, 'fw_revision', (string) $next);
     }
 }
