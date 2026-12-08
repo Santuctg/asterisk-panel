@@ -17,7 +17,7 @@ use App\Services\Asterisk\SipPort;
  */
 final class SipProxyManager
 {
-    public const LISTEN_PORT = 5060;
+    public const PHONE_AUTH_PORT = 5060;
 
     /**
      * @return array<string, array{tenant_id: int, port: int, instance: string}>

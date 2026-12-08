@@ -328,8 +328,8 @@ final class SystemController extends BaseController
                         Flash::error('SIP ports must be 1024–65535, excluding the RTP range 10000–20000.');
                         return Response::redirect('/system/settings');
                     }
-                    if ($value !== '' && (int) $value === \App\Services\SipProxyManager::LISTEN_PORT) {
-                        Flash::error('Port 5060 is reserved by the SIP proxy that all phones use.');
+                    if ($value !== '' && (int) $value === \App\Services\SipProxyManager::PHONE_AUTH_PORT) {
+                        Flash::error('Port 5060 is the phone authentication port shared by every tenant; it cannot be assigned to one tenant.');
                         return Response::redirect('/system/settings');
                     }
                     if ($value !== '') {
