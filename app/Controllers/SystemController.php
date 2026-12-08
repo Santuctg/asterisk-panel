@@ -345,14 +345,10 @@ final class SystemController extends BaseController
                             Flash::error("Port {$value} is already in use by another tenant. Each tenant needs a unique port.");
                             return Response::redirect('/system/settings');
                         }
-                        // 5060 is the shared/default instance's port; a tenant
-                        // may claim it only if no other tenant has it.
-                        $globalClash = (int) $this->db()->scalar(
-                            "SELECT COUNT(*) FROM tenants WHERE id <> ? AND sip_port IS NULL AND enabled = 1",
-                            [$tid]
-                        );
-                        if ((int) $value === \App\Services\Asterisk\SipPort::configured() && $globalClash > 0) {
-                            Flash::error("Port {$value} is the default port and is in use by tenants without their own port. Assign them different ports first.");
+                        // The global default port belongs to the main/default
+                        // instance: a tenant instance must never claim it.
+                        if ((int) $value === \App\Services\Asterisk\SipPort::configured()) {
+                            Flash::error("Port {$value} is the default SIP port of the main Asterisk instance. Assign this tenant a different port.");
                             return Response::redirect('/system/settings');
                         }
                     }

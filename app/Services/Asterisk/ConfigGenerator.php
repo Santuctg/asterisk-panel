@@ -228,7 +228,13 @@ final class ConfigGenerator
                     : '')) as $row) {
                 foreach ($columns as $protocol => $column) {
                     $port = (int) ($row[$column] ?? 0);
-                    if ($port <= 0 || !$enabled[$protocol] || $port === $global[$protocol] || !SipPort::valid((string) $port)) {
+                    // The global default port belongs to the main instance:
+                    // a tenant instance claiming it must not leak into the
+                    // shared instance's file (it would collide there too).
+                    if ($port <= 0 || !$enabled[$protocol] || !SipPort::valid((string) $port)) {
+                        continue;
+                    }
+                    if ($port === $global[$protocol] && $this->scopeTenantId === null) {
                         continue;
                     }
                     $this->tenantTransports[$protocol][(int) $row['id']] = $port;
