@@ -45,7 +45,10 @@ $check(str_contains($moh, 'mohalpha') && !str_contains($moh, 'mohbravo'),
 $check(str_contains($moh, 'cache_classes = yes') && !str_contains($moh, 'cachemclasses'),
     'music-on-hold uses the option name Asterisk understands');
 $ports = $gen->renderPjsipPort();
-$check(str_contains($ports, 'bind = 0.0.0.0:5070') && !str_contains($ports, 'bind = 0.0.0.0:6070'),
+// Tenant A (id 1) binds its derived internal port; tenant B's web port
+// (6070) must not appear in A's instance file.
+$check(str_contains($ports, 'bind = 0.0.0.0:' . App\Services\SipProxyManager::internalPort($a))
+    && !str_contains($ports, 'bind = 0.0.0.0:6070'),
     'isolated transports bind only the instance tenant ports');
 
 $shared = new App\Services\Asterisk\ConfigGenerator();

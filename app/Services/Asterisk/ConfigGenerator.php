@@ -199,12 +199,12 @@ final class ConfigGenerator
         if ($this->scopeTenantId === null) {
             return 0;
         }
-        $port = $this->tenantTransports()[$protocol][$this->scopeTenantId] ?? null;
-        if ($port !== null) {
-            return $port;
+        if ($protocol !== 'udp') {
+            return 0;
         }
-        // UDP is mandatory for phones; TCP/TLS only exist when the tenant set a port.
-        return $protocol === 'udp' ? SipPort::tenantPort($this->scopeTenantId, 'udp') : 0;
+        // The tenant's web port is a PROXY listener; this instance listens on
+        // a derived, unique internal port.
+        return \App\Services\SipProxyManager::internalPort($this->scopeTenantId);
     }
 
     /** @var array<string, array<int,int>>|null protocol => tenant id => custom port */

@@ -108,12 +108,12 @@ final class SipProxyManager
                 continue;
             }
             $port = (int) ($row['sip_port'] ?? 0);
-            // A port assigned in the web is a PROXY listener, not an Asterisk
-            // port: the instance must use a unique internal port instead.
-            $internal = self::internalPort((int) $row['id'], $port === self::LISTEN_PORT ? null : null);
-            if (in_array($port, self::proxyPorts(), true) && $port !== $internal) {
-                $port = $internal;
+            // The stored port is the tenant's WEB (phone) port: a proxy
+            // listener. The instance route targets its derived internal port.
+            if ($port <= 0) {
+                continue;
             }
+            $port = self::internalPort((int) $row['id'], $port);
             $routes[$domain] = [
                 'tenant_id' => (int) $row['id'],
                 'port'      => $port,

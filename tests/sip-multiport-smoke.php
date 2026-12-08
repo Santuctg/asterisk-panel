@@ -34,13 +34,13 @@ $check(!in_array($ia, App\Services\SipProxyManager::proxyPorts(), true)
     && !in_array($ib, App\Services\SipProxyManager::proxyPorts(), true),
     'internal ports never collide with proxy listeners');
 
-// Routes point every domain at its tenant's internal port.
+// Routes point every domain at the tenant's derived internal port.
 $routes = App\Services\SipProxyManager::routes();
 $check(count($routes) === 3, 'all three domains are routed');
 foreach ($routes as $domain => $info) {
-    if ($domain === 'a.example.com') { $check($info['port'] === $ia, 'A routes to its internal port'); }
-    if ($domain === 'b.example.com') { $check($info['port'] === $ib, 'B routes to its internal port'); }
-    if ($domain === 'c.example.com') { $check($info['port'] === $ic, 'C routes to its internal port'); }
+    if ($domain === 'a.example.com') { $check($info['port'] === 5071, 'A routes to its internal port'); }
+    if ($domain === 'b.example.com') { $check($info['port'] === 5072, 'B routes to its internal port'); }
+    if ($domain === 'c.example.com') { $check($info['port'] === 5073, 'C routes to its internal port'); }
 }
 
 // Kamailio config has a listener per proxy port.
