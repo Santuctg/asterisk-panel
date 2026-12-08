@@ -74,8 +74,22 @@ final class FirewallController extends BaseController
         return Response::redirect('/system/firewall');
     }
 
+    /** Turn UFW on (management ports auto-allowed first) or off. */
+    public function power(Request $request): Response
+    {
+        if (!$this->app->auth()->isSuperAdmin()) {
+            return Response::text('Forbidden', 403);
+        }
+        $verb = $request->str('state') === 'on' ? 'enable' : 'disable';
+        [$output, $error] = $this->run($verb);
+        $error === null
+            ? Flash::success($verb === 'enable' ? 'Firewall enabled. SSH and web access were protected first.' : 'Firewall disabled.')
+            : Flash::error('Firewall change failed: ' . $error);
+        return Response::redirect('/system/firewall');
+    }
+
     /** The ports the panel needs open: proxy port, TCP/TLS, RTP range. */
-    private function requiredPorts(): array
+    protected function requiredPorts(): array
     {
         $transports = SipPort::settings();
         $specs = [
@@ -88,7 +102,7 @@ final class FirewallController extends BaseController
             $specs[] = [(int) $transports['tls_port'], 'tcp'];
         }
         [$rtpStart, $rtpEnd] = $this->rtpRange();
-        $specs[] = [$rtpStart . ':' . $rtpEnd . '|udp'];
+        $specs[] = $rtpStart . ':' . $rtpEnd . '|udp';
         return $specs;
     }
 

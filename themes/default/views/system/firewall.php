@@ -16,6 +16,11 @@
     <div class="card-head">
         <h2>Firewall status</h2>
         <span class="badge <?= $enabled ? 'green' : 'amber' ?>"><span class="dot"></span><?= $enabled ? 'UFW active' : 'UFW inactive' ?></span>
+        <form method="post" action="/system/firewall/power" style="display:inline;margin-left:auto">
+            <?= csrf() ?>
+            <input type="hidden" name="state" value="<?= $enabled ? 'off' : 'on' ?>">
+            <button class="btn btn-sm <?= $enabled ? 'btn-danger' : 'btn-primary' ?>" data-confirm-btn="<?= $enabled ? 'Disable the firewall? All ports become reachable.' : 'Enable the firewall? SSH (22/2222) and web (80/443) are allowed automatically first.' ?>"><?= $enabled ? 'Disable UFW' : 'Enable UFW' ?></button>
+        </form>
     </div>
     <div class="card-body">
         <pre class="code-block"><code><?= e(mb_substr((string) $status, 0, 4000)) ?></code></pre>

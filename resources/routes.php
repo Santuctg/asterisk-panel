@@ -233,6 +233,7 @@ $router->post('/system/backup/delete', [BackupController::class, 'delete'], [Aut
 $router->get('/system/firewall', [FirewallController::class, 'index'], [Auth::requireSuperAdmin()]);
 $router->post('/system/firewall', [FirewallController::class, 'toggle'], [Auth::requireSuperAdmin(), Csrf::middleware(...)]);
 $router->post('/system/firewall/all', [FirewallController::class, 'apply'], [Auth::requireSuperAdmin(), Csrf::middleware(...)]);
+$router->post('/system/firewall/power', [FirewallController::class, 'power'], [Auth::requireSuperAdmin(), Csrf::middleware(...)]);
 
 // Profile (any logged-in user)
 $router->get('/profile', [AuthController::class, 'profile'], $auth);

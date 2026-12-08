@@ -44,8 +44,19 @@ case "$VERB" in
         validate_range "$1"; validate_proto "$2"
         ufw delete allow "$1/$2"
         ;;
+    # Turning UFW on must never lock out SSH or the web panel: the vital
+    # management ports are allowed first, every time, before enable runs.
+    enable)
+        for p in 22/tcp 2222/tcp 80/tcp 443/tcp; do
+            ufw allow "$p" comment "Asterisk Panel management" >/dev/null || true
+        done
+        ufw --force enable
+        ;;
+    disable)
+        ufw disable
+        ;;
     *)
-        echo "Usage: asterisk-panel-firewall status | allow-port PORT PROTO | delete-port PORT PROTO | allow-range START:END PROTO | delete-range START:END PROTO" >&2
+        echo "Usage: asterisk-panel-firewall status | enable | disable | allow-port PORT PROTO | delete-port PORT PROTO | allow-range START:END PROTO | delete-range START:END PROTO" >&2
         exit 2
         ;;
 esac
