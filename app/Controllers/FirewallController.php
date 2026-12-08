@@ -43,8 +43,6 @@ final class FirewallController extends BaseController
                 'outgoing' => $this->setting('fw_default_outgoing') ?: 'allow',
             ],
             'preview' => $request->str('preview') === '1' ? $diff : null,
-            'zones'   => $zones,
-            'zonePorts' => $zonePorts,
             'editing' => $editId > 0 ? ($db->one('SELECT * FROM firewall_rules WHERE id = ?', [$editId]) ?? null) : null,
         ]);
     }
