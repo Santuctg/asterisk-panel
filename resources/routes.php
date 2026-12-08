@@ -19,7 +19,7 @@ use App\Controllers\{
     RouteController, MusicOnHoldController, AnnouncementController, CallCenterController,
     ConferenceController, CdrController, TenantController, UserController, RoleController, GlobalAdminController, Fail2banController,
     SystemController, SslController, ProvisionController, LiveListenController, WebPhoneController, TenantSslController, TenantSecurityController,
-    ContactController, BrandingController, SearchController, BackupController
+    ContactController, BrandingController, SearchController, BackupController, FirewallController
 };
 use App\Core\Auth;
 use App\Core\Csrf;
@@ -228,6 +228,11 @@ $router->get('/system/backup/download', [BackupController::class, 'download'], [
 $router->post('/system/backup/upload', [BackupController::class, 'upload'], [Auth::require('tenant.manage'), Csrf::middleware(...)]);
 $router->post('/system/backup/restore', [BackupController::class, 'restore'], [Auth::require('tenant.manage'), Csrf::middleware(...)]);
 $router->post('/system/backup/delete', [BackupController::class, 'delete'], [Auth::require('tenant.manage'), Csrf::middleware(...)]);
+
+// Firewall (global; superadmin only - a misconfigured firewall can cut off the PBX).
+$router->get('/system/firewall', [FirewallController::class, 'index'], [Auth::requireSuperAdmin()]);
+$router->post('/system/firewall', [FirewallController::class, 'toggle'], [Auth::requireSuperAdmin(), Csrf::middleware(...)]);
+$router->post('/system/firewall/all', [FirewallController::class, 'apply'], [Auth::requireSuperAdmin(), Csrf::middleware(...)]);
 
 // Profile (any logged-in user)
 $router->get('/profile', [AuthController::class, 'profile'], $auth);

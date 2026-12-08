@@ -1,0 +1,51 @@
+#!/usr/bin/env bash
+# Manage UFW for the panel's SIP/RTP/web ports.
+# Scoped by sudoers: www-data may run exactly this helper with one of the
+# verbs below. Every argument is validated before reaching ufw.
+set -Eeuo pipefail
+
+[[ ${EUID} -eq 0 ]] || { echo "This helper must run as root." >&2; exit 1; }
+VERB="${1:-}"
+shift || true
+
+validate_port() {
+    [[ "$1" =~ ^[0-9]{1,5}$ ]] || { echo "Invalid port: $1" >&2; exit 2; }
+    (( 10#"$1" >= 1024 && 10#"$1" <= 65535 )) || { echo "Port out of range: $1" >&2; exit 2; }
+}
+
+validate_proto() {
+    [[ "$1" =~ ^(udp|tcp)$ ]] || { echo "Invalid protocol: $1" >&2; exit 2; }
+}
+
+validate_range() {
+    [[ "$1" =~ ^[0-9]{1,5}:[0-9]{1,5}$ ]] || { echo "Invalid range: $1" >&2; exit 2; }
+    local start="${1%%:*}" end="${1##*:}"
+    (( 10#"$start" <= 10#"$end" )) || { echo "Invalid range order: $1" >&2; exit 2; }
+    (( 10#"$start" >= 1024 )) || { echo "Range start out of range: $1" >&2; exit 2; }
+}
+
+case "$VERB" in
+    status)
+        ufw status verbose
+        ;;
+    allow-port)
+        validate_port "$1"; validate_proto "$2"
+        ufw allow "$1/$2" comment "Asterisk Panel"
+        ;;
+    delete-port)
+        validate_port "$1"; validate_proto "$2"
+        ufw delete allow "$1/$2"
+        ;;
+    allow-range)
+        validate_range "$1"; validate_proto "$2"
+        ufw allow "$1/$2" comment "Asterisk Panel"
+        ;;
+    delete-range)
+        validate_range "$1"; validate_proto "$2"
+        ufw delete allow "$1/$2"
+        ;;
+    *)
+        echo "Usage: asterisk-panel-firewall status | allow-port PORT PROTO | delete-port PORT PROTO | allow-range START:END PROTO | delete-range START:END PROTO" >&2
+        exit 2
+        ;;
+esac

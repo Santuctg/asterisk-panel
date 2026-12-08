@@ -170,6 +170,22 @@ final class Auth
         return false;
     }
 
+    /** Middleware: must be an authenticated superadmin. */
+    public static function requireSuperAdmin(): callable
+    {
+        return static function (Request $request, callable $next): mixed {
+            $auth = App::getInstance()->auth();
+            if (!$auth->check()) {
+                return Response::redirect('/login');
+            }
+            if (!$auth->isSuperAdmin()) {
+                Flash::error('Only a superadmin can manage the firewall.');
+                return Response::redirect($auth->landingPath());
+            }
+            return $next($request);
+        };
+    }
+
     /** Permissions that may be granted by a tenant-scoped custom role. */
     public static function assignableAbilities(): array
     {
