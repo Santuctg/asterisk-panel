@@ -98,28 +98,6 @@ $timezoneOpts = timezone_options();
                     <?php echo field_text('domain', 'Domain / SIP realm', '', [
                         'placeholder' => 'e.g. acme.example.com',
                     ]); ?>
-                    <?php echo field_select('sip_port_mode', 'SIP UDP', ['0' => 'System default', '1' => 'Custom port'], '0', [
-                        'attrs' => 'data-transport-toggle="sip_port" data-transport-clear="1"',
-                    ]); ?>
-                    <?php echo field_text('sip_port', 'SIP UDP port', '', [
-                        'type' => 'number', 'min' => 1024, 'max' => 65535,
-                        'placeholder' => 'Default: ' . \App\Services\Asterisk\SipPort::configured(),
-                        'hint' => 'Open a custom port in the firewall. System default uses the shared port.',
-                    ]); ?>
-                    <?php echo field_select('sip_tcp_port_mode', 'SIP TCP', ['0' => 'System default', '1' => 'Custom port'], '0', [
-                        'attrs' => 'data-transport-toggle="sip_tcp_port" data-transport-clear="1"',
-                    ]); ?>
-                    <?php echo field_text('sip_tcp_port', 'SIP TCP port', '', [
-                        'type' => 'number', 'min' => 1024, 'max' => 65535,
-                        'placeholder' => 'Default: ' . \App\Services\Asterisk\SipPort::settings()['tcp_port'],
-                    ]); ?>
-                    <?php echo field_select('sip_tls_port_mode', 'SIP TLS', ['0' => 'System default', '1' => 'Custom port'], '0', [
-                        'attrs' => 'data-transport-toggle="sip_tls_port" data-transport-clear="1"',
-                    ]); ?>
-                    <?php echo field_text('sip_tls_port', 'SIP TLS port', '', [
-                        'type' => 'number', 'min' => 1024, 'max' => 65535,
-                        'placeholder' => 'Default: ' . \App\Services\Asterisk\SipPort::settings()['tls_port'],
-                    ]); ?>
                     <?php echo field_select('timezone', 'Timezone', $timezoneOpts, 'America/New_York'); ?>
                     <?php echo field_text('contact_email', 'Contact email', '', ['type' => 'email']); ?>
                     <?php echo field_text('contact_phone', 'Contact phone', ''); ?>
@@ -150,15 +128,6 @@ $timezoneOpts = timezone_options();
         submit.textContent = 'Save changes';
         form.elements['name'].value = d.name || '';
         form.elements['domain'].value = d.domain || '';
-        form.elements['sip_port'].value = d.sip_port || '';
-        form.elements['sip_tcp_port'].value = d.sip_tcp_port || '';
-        form.elements['sip_tls_port'].value = d.sip_tls_port || '';
-        ['sip_port', 'sip_tcp_port', 'sip_tls_port'].forEach(function (name) {
-            var toggle = form.querySelector('[data-transport-toggle="' + name + '"]');
-            if (!toggle) return;
-            toggle.value = form.elements[name].value ? '1' : '0';
-            toggle.dispatchEvent(new Event('change'));
-        });
         form.elements['timezone'].value = d.timezone || 'America/New_York';
         form.elements['contact_email'].value = d.contact_email || '';
         form.elements['contact_phone'].value = d.contact_phone || '';

@@ -57,4 +57,16 @@ $provisioning = file_get_contents(BASE_PATH . '/app/Services/ProvisioningService
 $check(str_contains($provisioning, 'SipProxyManager'),
     'provisioning hands phones the shared proxy port');
 
+// Per-tenant SIP port fields are internal; the UI configures SIP globally.
+$tenantForm = file_get_contents(BASE_PATH . '/themes/default/views/tenants/index.php');
+foreach (['sip_port', 'sip_tcp_port', 'sip_tls_port'] as $field) {
+    $check(!str_contains($tenantForm, "'{$field}'"), "tenant dialog no longer exposes {$field}");
+}
+$settingsView = file_get_contents(BASE_PATH . '/themes/default/views/system/settings.php');
+$check(!str_contains($settingsView, 'tenant_sip_transports'),
+    'tenant settings no longer exposes SIP port fields');
+$tenantController = file_get_contents(BASE_PATH . '/app/Controllers/TenantController.php');
+$check(!str_contains($tenantController, 'sipPorts'),
+    'tenant controller no longer accepts per-tenant SIP ports');
+
 echo "SIP proxy manager smoke checks passed.\n";

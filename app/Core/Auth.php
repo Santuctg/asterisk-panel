@@ -197,7 +197,6 @@ final class Auth
             'tenant_security.manage' => 'Tenant login security — block/unblock IPs',
             'system_status.view' => 'System status — view',
             'system_settings.view' => 'Tenant settings — view', 'system_settings.manage' => 'Tenant settings — edit',
-            'tenant_sip_port.manage' => 'Tenant SIP ports — manage',
             'audit.view' => 'Audit log — view',
         ];
     }

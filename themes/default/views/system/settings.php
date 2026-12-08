@@ -51,27 +51,6 @@ $s = static fn (string $k, string $d = '') => $settings[$k] ?? $d;
 </div>
 <?php endif; ?>
 
-<?php if (!empty($tenantSip) && !empty($canChangeTenantSipPort)): ?>
-<div class="card" id="tenant-sip-transports">
-    <div class="card-head"><h2>Tenant SIP transports</h2></div>
-    <div class="card-body">
-        <div class="form-grid">
-            <?php foreach (['udp' => ['SIP UDP', $sipTransports['udp_port'] ?? 5060], 'tcp' => ['SIP TCP', $sipTransports['tcp_port'] ?? 5060], 'tls' => ['SIP TLS', $sipTransports['tls_port'] ?? 5061]] as $protocol => [$label, $default]): ?>
-                <?php $current = (int) ($tenantSip[$protocol . '_port'] ?? 0); ?>
-                <?php echo field_select("tenant_sip_{$protocol}_enabled", $label, ['1' => 'Custom port', '0' => 'System default'], $current > 0 ? '1' : '0', [
-                    'attrs' => "data-transport-toggle=\"tenant_sip_{$protocol}_port\"",
-                ]); ?>
-                <?php echo field_text("tenant_sip_{$protocol}_port", "{$label} port", $current > 0 ? (string) $current : '', [
-                    'type' => 'number', 'min' => 1024, 'max' => 65535,
-                    'placeholder' => 'Default: ' . $default,
-                ]); ?>
-            <?php endforeach; ?>
-        </div>
-        <p class="hint mt-3 mb-0">"System default" falls back to the shared port - the default listener always stays available to this tenant. Custom ports need a matching firewall rule and a free port.</p>
-    </div>
-</div>
-<?php endif; ?>
-
     <div class="card" id="panel-branding">
         <div class="card-head"><h2>Panel branding</h2></div>
         <div class="card-body">

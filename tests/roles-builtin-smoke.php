@@ -34,7 +34,7 @@ $adminUser = $db->insert('users', [
 ]);
 $app->auth()->login($adminUser);
 $db->run("UPDATE roles SET permissions = '[]' WHERE tenant_id = ? AND slug = 'admin'", [$tid]);
-if (!$app->auth()->can('tenant_sip_port.manage') || !$app->auth()->can('dashboard.view')) {
+if (!$app->auth()->can('system_settings.manage') || !$app->auth()->can('dashboard.view')) {
     throw new RuntimeException('Built-in Admin lost assignable abilities.');
 }
 

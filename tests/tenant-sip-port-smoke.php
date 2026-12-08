@@ -72,27 +72,21 @@ $check(str_contains($schema, 'sip_port') && str_contains($schema, 'sip_tcp_port'
 $migrate = file_get_contents(BASE_PATH . '/scripts/migrate.php');
 $check(str_contains($migrate, 'sip_port') && str_contains($migrate, 'sip_tls_port'), 'migration adds the SIP port columns');
 $view = file_get_contents(BASE_PATH . '/themes/default/views/tenants/index.php');
-$check(str_contains($view, "field_text('sip_port'") && str_contains($view, "field_text('sip_tcp_port'") && str_contains($view, "field_text('sip_tls_port'"), 'tenant form exposes the SIP port fields');
+$check(!str_contains($view, "field_text('sip_port'"), 'tenant form no longer exposes SIP port fields');
 $controller = file_get_contents(BASE_PATH . '/app/Controllers/TenantController.php');
-$check(str_contains($controller, 'sip_port') && str_contains($controller, 'sip_tls_port'), 'tenant controller persists the SIP ports');
+$check(!str_contains($controller, 'sipPorts'), 'tenant controller ignores per-tenant SIP ports');
 
-$check(array_key_exists('tenant_sip_port.manage', App\Core\Auth::assignableAbilities()),
-    'tenant SIP port management is an assignable role permission');
+$check(!array_key_exists('tenant_sip_port.manage', App\Core\Auth::assignableAbilities()),
+    'the tenant SIP port role permission is gone');
 $settingsView = file_get_contents(BASE_PATH . '/themes/default/views/system/settings.php');
-$check(str_contains($settingsView, 'tenant_sip_{$protocol}_enabled')
-    && str_contains($settingsView, 'tenant_sip_{$protocol}_port'),
-    'tenant settings expose per-tenant SIP ports');
+$check(!str_contains($settingsView, 'tenant_sip_'),
+    'tenant settings no longer expose per-tenant SIP ports');
 $systemController = file_get_contents(BASE_PATH . '/app/Controllers/SystemController.php');
-$check(str_contains($systemController, 'tenant_sip_'), 'system controller saves tenant SIP ports');
+$check(!str_contains($systemController, 'tenant_sip_'), 'system controller no longer saves tenant SIP ports');
 $rolesView = file_get_contents(BASE_PATH . '/themes/default/views/roles/index.php');
-$check(str_contains($rolesView, 'tenant_sip_port.manage'), 'role editor lists the tenant SIP port permission');
+$check(!str_contains($rolesView, 'tenant_sip_port.manage'), 'role editor no longer lists the permission');
 
-// The Tenants dialog offers the same on/off choice as Settings.
-$tenantsView = file_get_contents(BASE_PATH . '/themes/default/views/tenants/index.php');
-foreach (['sip_port', 'sip_tcp_port', 'sip_tls_port'] as $field) {
-    $check(str_contains($tenantsView, "data-transport-toggle=\"{$field}\""), "tenant dialog toggles {$field}");
-}
 $appJs = file_get_contents(BASE_PATH . '/public/assets/js/app.js');
-$check(str_contains($appJs, 'data-transport-clear'), 'transport toggles can clear their port on submit');
+$check(str_contains($appJs, 'data-transport-clear'), 'shared transport toggles still clear their port on submit');
 
 echo "Tenant SIP port smoke checks passed.\n";
