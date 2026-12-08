@@ -452,6 +452,16 @@ return [
             UNIQUE(tenant_id, `key`)
         )',
 
+    'firewall_zones' => '
+        CREATE TABLE IF NOT EXISTS firewall_zones (
+            id         INTEGER PRIMARY KEY AUTOINCREMENT,
+            name       VARCHAR(80) NOT NULL,
+            cidrs      TEXT NOT NULL,
+            note       VARCHAR(255),
+            created_at DATETIME,
+            UNIQUE(name)
+        )',
+
     'audit_log' => '
         CREATE TABLE IF NOT EXISTS audit_log (
             id         INTEGER PRIMARY KEY AUTOINCREMENT,

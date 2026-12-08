@@ -38,6 +38,28 @@ protect_internal_listeners() {
     ufw reload >/dev/null 2>&1 || true
 }
 
+validate_port_or_range() {
+    if [[ "$1" =~ : ]]; then validate_range "$1"; else validate_port "$1"; fi
+}
+
+validate_cidr() {
+    local spec="$1"
+    [[ "$spec" =~ ^[0-9./:a-fA-F]{1,45}$ ]] || { echo "Invalid address: $1" >&2; exit 2; }
+    # IPv4 a.b.c.d or a.b.c.d/prefix (IPv4-mapped v6 like ::/0 also allowed).
+    [[ "$spec" =~ ^[0-9.]+(/[0-9]{1,2})?$ ]] || { echo "Only IPv4 addresses or CIDRs are supported: $1" >&2; exit 2; }
+    local addr="${spec%%/*}"
+    local IFS='.'
+    read -r o1 o2 o3 o4 extra <<< "$addr"
+    [[ -z "${extra:-}" ]] || { echo "Invalid address: $1" >&2; exit 2; }
+    for o in "$o1" "$o2" "$o3" "$o4"; do
+        [[ "$o" =~ ^[0-9]{1,3}$ ]] && (( 10#"$o" <= 255 )) || { echo "Invalid address: $1" >&2; exit 2; }
+    done
+    if [[ "$spec" == */* ]]; then
+        local pfx="${spec##*/}"
+        [[ "$pfx" =~ ^[0-9]{1,2}$ ]] && (( 10#"$pfx" <= 32 )) || { echo "Invalid prefix: $1" >&2; exit 2; }
+    fi
+}
+
 case "$VERB" in
     status)
         ufw status verbose
@@ -74,6 +96,24 @@ case "$VERB" in
         validate_range "$1"; validate_proto "$2"
         ufw delete deny "$1/$2"
         ;;
+    # Zone rules: scoped to a source address or CIDR (named zones live in the
+    # panel database; each CIDR becomes one ufw rule).
+    allow-from)
+        validate_cidr "$1"; validate_port_or_range "$2"; validate_proto "$3"
+        ufw allow from "$1" to any port "$2" proto "$3" comment "Asterisk Panel zone"
+        ;;
+    deny-from)
+        validate_cidr "$1"; validate_port_or_range "$2"; validate_proto "$3"
+        ufw deny from "$1" to any port "$2" proto "$3" comment "Asterisk Panel zone"
+        ;;
+    delete-allow-from)
+        validate_cidr "$1"; validate_port_or_range "$2"; validate_proto "$3"
+        ufw delete allow from "$1" to any port "$2" proto "$3"
+        ;;
+    delete-deny-from)
+        validate_cidr "$1"; validate_port_or_range "$2"; validate_proto "$3"
+        ufw delete deny from "$1" to any port "$2" proto "$3"
+        ;;
     # Turning UFW on must never lock out SSH or the web panel: the vital
     # management ports are allowed first, every time, before enable runs.
     # Per-tenant Asterisk listeners (5070+) are proxy-only: they are dropped
@@ -90,7 +130,7 @@ case "$VERB" in
         ufw disable
         ;;
     *)
-        echo "Usage: asterisk-panel-firewall status | enable | disable | {allow,deny,delete-allow,delete-deny}-{port|range} SPEC PROTO" >&2
+        echo "Usage: asterisk-panel-firewall status | enable | disable | {allow,deny,delete-allow,delete-deny}-{port|range} SPEC PROTO | {allow,deny,delete-allow,delete-deny}-from CIDR PORT PROTO" >&2
         exit 2
         ;;
 esac

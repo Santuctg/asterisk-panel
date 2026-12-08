@@ -29,15 +29,16 @@
     <div class="card-body">
         <div class="table-wrap">
             <table>
-                <thead><tr><th>Port / Range</th><th>Action</th><th></th></tr></thead>
+                <thead><tr><th>Port / Range</th><th>Action</th><th>From</th><th></th></tr></thead>
                 <tbody>
                 <?php if ($rules === []): ?>
-                    <tr><td colspan="3" class="muted">No rules yet. Use Open all required ports below.</td></tr>
+                    <tr><td colspan="4" class="muted">No rules yet. Use Open all required ports below.</td></tr>
                 <?php endif; ?>
                 <?php foreach ($rules as $rule): $protected = \App\Controllers\FirewallController::isProtected($rule['spec']); ?>
                     <tr>
                         <td class="mono"><?= e($rule['spec']) ?></td>
                         <td><span class="badge <?= $rule['action'] === 'ALLOW' ? 'green' : 'red' ?>"><span class="dot"></span><?= e($rule['action']) ?></span></td>
+                        <td class="mono"><?= $rule['from'] === 'Anywhere' ? '<span class="muted">anywhere</span>' : e($rule['from']) ?></td>
                         <td class="ta-r">
                             <?php if ($protected): ?>
                                 <span class="hint">system - manage over SSH</span>
@@ -47,7 +48,8 @@
                                     <input type="hidden" name="action" value="<?= $rule['action'] === 'ALLOW' ? 'delete-allow' : 'delete-deny' ?>">
                                     <input type="hidden" name="port" value="<?= e(explode('/', $rule['spec'])[0]) ?>">
                                     <input type="hidden" name="proto" value="<?= e(explode('/', $rule['spec'])[1] ?? 'udp') ?>">
-                                    <button class="btn btn-sm btn-danger" data-confirm-btn="Delete this rule?"><?= e('Delete') ?></button>
+                                    <input type="hidden" name="from" value="<?= e($rule['from']) ?>">
+                                    <button class="btn btn-sm btn-danger" data-confirm-btn="Delete this rule?">Delete</button>
                                 </form>
                             <?php endif; ?>
                         </td>
@@ -56,6 +58,72 @@
                 </tbody>
             </table>
         </div>
+    </div>
+</div>
+
+<div class="card mb-3">
+    <div class="card-head"><h2>Zones</h2><span class="hint">Named groups of IP addresses - open or block ports only for those addresses</span></div>
+    <div class="card-body">
+        <?php $editing = $editing ?? null; ?>
+        <form method="post" action="/system/firewall/zones/save" class="mb-3">
+            <?= csrf() ?>
+            <input type="hidden" name="id" value="<?= (int) ($editing['id'] ?? 0) ?>">
+            <div class="form-grid">
+                <div class="field">
+                    <label>Zone name<?= !empty($editing) ? ' (editing)' : '' ?></label>
+                    <input type="text" name="name" value="<?= e((string) ($editing['name'] ?? '')) ?>" placeholder="e.g. Office HQ" required>
+                </div>
+                <div class="field">
+                    <label>Note (optional)</label>
+                    <input type="text" name="note" value="<?= e((string) ($editing['note'] ?? '')) ?>" placeholder="e.g. Main office internet">
+                </div>
+            </div>
+            <div class="field">
+                <label>IP addresses / ranges - one per line</label>
+                <textarea name="cidrs" rows="3" placeholder="103.10.0.0/24&#10;41.208.5.12" class="mono"><?= e(str_replace("\n", "\n", (string) ($editing['cidrs'] ?? ''))) ?></textarea>
+                <span class="hint">Single IPs or CIDR ranges like 103.10.0.0/24.</span>
+            </div>
+            <button class="btn btn-primary mt-2"><?= !empty($editing) ? 'Save zone' : 'Add zone' ?></button>
+            <?php if (!empty($editing)): ?>
+                <a class="btn btn-sm mt-2" href="/system/firewall">Cancel</a>
+            <?php endif; ?>
+        </form>
+
+        <?php if (($zones ?? []) === []): ?>
+            <p class="hint mb-0">No zones yet. A zone is a saved set of addresses you can apply to any port - e.g. "Office" allowed on the SIP port.</p>
+        <?php else: ?>
+            <div class="table-wrap">
+                <table>
+                    <thead><tr><th>Zone</th><th>Addresses</th><th>Open a port for this zone</th><th></th></tr></thead>
+                    <tbody>
+                    <?php foreach ($zones as $zone): $cidrList = array_values(array_filter(explode("\n", (string) $zone['cidrs']))); ?>
+                        <tr>
+                            <td><strong><?= e($zone['name']) ?></strong><?php if (!empty($zone['note'])): ?><br><span class="hint"><?= e($zone['note']) ?></span><?php endif; ?></td>
+                            <td class="mono"><?= e(implode('<br>', $cidrList)) ?></td>
+                            <td>
+                                <form method="post" action="/system/firewall/zones/apply" style="display:flex;gap:6px;align-items:center;flex-wrap:wrap">
+                                    <?= csrf() ?>
+                                    <input type="hidden" name="zone_id" value="<?= (int) $zone['id'] ?>">
+                                    <input type="text" name="port" placeholder="port e.g. 5060" size="9" required class="mono">
+                                    <select name="proto"><option value="udp">UDP</option><option value="tcp">TCP</option></select>
+                                    <select name="action"><option value="allow">Allow</option><option value="deny">Deny</option></select>
+                                    <button class="btn btn-sm btn-primary">Apply</button>
+                                </form>
+                            </td>
+                            <td class="ta-r">
+                                <a class="btn btn-sm" href="/system/firewall?edit=<?= (int) $zone['id'] ?>">Edit</a>
+                                <form method="post" action="/system/firewall/zones/delete" style="display:inline">
+                                    <?= csrf() ?>
+                                    <input type="hidden" name="id" value="<?= (int) $zone['id'] ?>">
+                                    <button class="btn btn-sm btn-danger" data-confirm-btn="Delete this zone? Its firewall rules are removed too.">Delete</button>
+                                </form>
+                            </td>
+                        </tr>
+                    <?php endforeach; ?>
+                    </tbody>
+                </table>
+            </div>
+        <?php endif; ?>
     </div>
 </div>
 

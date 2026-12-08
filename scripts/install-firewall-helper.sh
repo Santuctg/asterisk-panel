@@ -12,7 +12,7 @@ install -o root -g root -m 0755 "$SCRIPT_DIR/firewall-helper.sh" /usr/local/sbin
 
 SUDOERS=/etc/sudoers.d/asterisk-panel-firewall
 cat >"$SUDOERS" <<EOF
-Cmnd_Alias ASTERISK_PANEL_FIREWALL = /usr/local/sbin/asterisk-panel-firewall status, /usr/local/sbin/asterisk-panel-firewall enable, /usr/local/sbin/asterisk-panel-firewall disable, /usr/local/sbin/asterisk-panel-firewall allow-port *, /usr/local/sbin/asterisk-panel-firewall deny-port *, /usr/local/sbin/asterisk-panel-firewall delete-allow-port *, /usr/local/sbin/asterisk-panel-firewall delete-deny-port *, /usr/local/sbin/asterisk-panel-firewall allow-range *, /usr/local/sbin/asterisk-panel-firewall deny-range *, /usr/local/sbin/asterisk-panel-firewall delete-allow-range *, /usr/local/sbin/asterisk-panel-firewall delete-deny-range *
+Cmnd_Alias ASTERISK_PANEL_FIREWALL = /usr/local/sbin/asterisk-panel-firewall status, /usr/local/sbin/asterisk-panel-firewall enable, /usr/local/sbin/asterisk-panel-firewall disable, /usr/local/sbin/asterisk-panel-firewall allow-port *, /usr/local/sbin/asterisk-panel-firewall deny-port *, /usr/local/sbin/asterisk-panel-firewall delete-allow-port *, /usr/local/sbin/asterisk-panel-firewall delete-deny-port *, /usr/local/sbin/asterisk-panel-firewall allow-range *, /usr/local/sbin/asterisk-panel-firewall deny-range *, /usr/local/sbin/asterisk-panel-firewall delete-allow-range *, /usr/local/sbin/asterisk-panel-firewall delete-deny-range *, /usr/local/sbin/asterisk-panel-firewall allow-from *, /usr/local/sbin/asterisk-panel-firewall deny-from *, /usr/local/sbin/asterisk-panel-firewall delete-allow-from *, /usr/local/sbin/asterisk-panel-firewall delete-deny-from *
 ${WEB_USER} ALL=(root) NOPASSWD: ASTERISK_PANEL_FIREWALL
 EOF
 chmod 0440 "$SUDOERS"

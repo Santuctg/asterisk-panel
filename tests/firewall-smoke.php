@@ -61,8 +61,8 @@ $check($ports[3] === '10000:20000|udp', 'the RTP range is a range string, not a 
 $sample = "Status: active\n\nTo                         Action      From\n--                         ------      ----\n5060/udp                   ALLOW       Anywhere                   # Asterisk Panel\n10000:20000/udp            ALLOW       Anywhere                   # Asterisk Panel\n22/tcp                     ALLOW       Anywhere                   # Asterisk Panel management\n5072/udp                   DENY        Anywhere                   # manual block\n5060/udp (v6)              ALLOW       Anywhere (v6)\n";
 $rules = App\Controllers\FirewallController::parseRules($sample);
 $check(count($rules) === 4, 'v6 duplicates and header lines are skipped');
-$check($rules[0] === ['spec' => '5060/udp', 'action' => 'ALLOW'], 'the first rule parses with spec and action');
-$check($rules[3] === ['spec' => '5072/udp', 'action' => 'DENY'], 'deny rules parse too');
+$check($rules[0] === ['spec' => '5060/udp', 'action' => 'ALLOW', 'from' => 'Anywhere'], 'the first rule parses with spec, action and source');
+$check($rules[3] === ['spec' => '5072/udp', 'action' => 'DENY', 'from' => 'Anywhere'], 'deny rules parse too');
 $check(App\Controllers\FirewallController::isProtected('22/tcp'), 'low-numbered management ports are protected from web edits');
 $check(!App\Controllers\FirewallController::isProtected('5072/udp'), 'SIP ports are not protected');
 
@@ -70,5 +70,27 @@ $check(!App\Controllers\FirewallController::isProtected('5072/udp'), 'SIP ports 
 $view = file_get_contents(BASE_PATH . '/themes/default/views/system/firewall.php');
 $check(str_contains($view, 'Add rule') && str_contains($view, 'foreach ($rules as $rule)'),
     'the view lists live rules and has a manual add form');
+
+// 5. Zones: named groups of CIDRs, applied to ports as scoped rules.
+$schema = file_get_contents(BASE_PATH . '/resources/config/schema.php');
+$check(str_contains($schema, 'firewall_zones'), 'the firewall_zones table exists');
+$helper = file_get_contents(BASE_PATH . '/scripts/firewall-helper.sh');
+$check(str_contains($helper, 'allow-from') && str_contains($helper, 'deny-from')
+    && str_contains($helper, 'delete-allow-from') && str_contains($helper, 'delete-deny-from'),
+    'the helper supports zone-scoped rules');
+$check(str_contains($helper, 'validate_cidr'), 'the helper validates CIDR arguments');
+$check(is_file(BASE_PATH . '/app/Controllers/ZoneController.php'), 'the zone controller exists');
+$zc = file_get_contents(BASE_PATH . '/app/Controllers/ZoneController.php');
+$check(str_contains($zc, 'isSuperAdmin'), 'zone management is superadmin-only');
+$check(str_contains($zc, 'filter_var') || str_contains($zc, 'preg_match'),
+    'the zone controller validates CIDRs before touching ufw');
+$routes = file_get_contents(BASE_PATH . '/resources/routes.php');
+$check(str_contains($routes, '/system/firewall/zones'), 'zone routes are registered');
+$check(str_contains($view, 'Zones'), 'the firewall view shows zones');
+
+// 6. Rule parsing keeps the source column so zone rules can be deleted.
+$sample2 = "5060/udp                   ALLOW IN    103.10.0.0/24            # Asterisk Panel\n";
+$rules2 = App\Controllers\FirewallController::parseRules($sample2);
+$check($rules2[0]['from'] === '103.10.0.0/24', 'zone-scoped rules parse with their source');
 
 echo "Firewall management smoke checks passed.\n";
