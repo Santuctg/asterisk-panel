@@ -1,0 +1,60 @@
+<?php
+declare(strict_types=1);
+define('BASE_PATH', dirname(__DIR__));
+define('PUBLIC_PATH', BASE_PATH . '/public');
+putenv('DB_DRIVER=sqlite'); putenv('DB_NAME=:memory:'); putenv('APP_URL=https://panel.example.test');
+require BASE_PATH . '/app/bootstrap.php';
+$app = App\Core\App::getInstance(); $app->boot(); $db = $app->db();
+foreach (require BASE_PATH . '/resources/config/schema.php' as $sql) { $db->exec($sql); }
+
+$check = static function (bool $ok, string $label): void {
+    if (!$ok) { throw new RuntimeException('FAIL: ' . $label); }
+    echo 'PASS: ' . $label . PHP_EOL;
+};
+
+$a = $db->insert('tenants', ['name' => 'Alpha', 'context' => 'alpha', 'domain' => 'alpha.example.com', 'sip_port' => 5062, 'enabled' => 1]);
+$b = $db->insert('tenants', ['name' => 'Bravo', 'context' => 'bravo', 'domain' => 'bravo.example.com', 'sip_port' => 3400, 'enabled' => 1]);
+$c = $db->insert('tenants', ['name' => 'NoDomain', 'context' => 'nodomain', 'enabled' => 1]);
+App\Services\Asterisk\AsteriskInstance::ensureForTenant($a);
+App\Services\Asterisk\AsteriskInstance::ensureForTenant($b);
+$instanceB = App\Services\Asterisk\AsteriskInstance::forTenant($b);
+
+$routes = App\Services\SipProxyManager::routes();
+$check(isset($routes['alpha.example.com'], $routes['bravo.example.com']), 'every tenant domain is routed');
+$check(!isset($routes['nodomain']), 'a tenant without a domain is not routable');
+$routesB = App\Services\SipProxyManager::routesForTenant($b);
+$check(($routesB['alpha.example.com']['port'] ?? 0) === 5062
+    && ($routesB['bravo.example.com']['port'] ?? 0) === 3400,
+    'routes point at the tenant instance SIP ports');
+$check(($routesB['bravo.example.com']['instance'] ?? '') === $instanceB->serviceName(),
+    'route knows the destination instance');
+
+$cfg = App\Services\SipProxyManager::renderRoutes($routesB);
+$check(str_contains($cfg, 'alpha.example.com') && str_contains($cfg, '127.0.0.1:5062')
+    && str_contains($cfg, 'bravo.example.com') && str_contains($cfg, '127.0.0.1:3400'),
+    'generated Kamailio routes map each domain to its instance');
+$check(!str_contains($cfg, 'nodomain'), 'no route is generated for domain-less tenants');
+
+$manager = new App\Services\SipProxyManager();
+$check(str_contains($manager->kamailioConfig($cfg), 'listen=udp:0.0.0.0:5060')
+    && str_contains($manager->kamailioConfig($cfg), 'Route to tenant Asterisk'),
+    'Kamailio listens on the shared port and routes by tenant domain');
+$check(str_contains($manager->kamailioConfig($cfg), 'route[PANEL_TENANT]')
+    && str_contains($manager->kamailioConfig($cfg), 'sl_send_reply("404"'),
+    'unknown domains fail closed');
+$check(is_file(BASE_PATH . '/scripts/install-sip-proxy.sh'),
+    'the proxy installer exists');
+$installer = file_get_contents(BASE_PATH . '/scripts/install-sip-proxy.sh');
+$check(str_contains($installer, 'kamailio') && str_contains($installer, '/etc/kamailio/kamailio.cfg'),
+    'the installer writes the Kamailio config');
+$check(str_contains($installer, 'asterisk-panel-proxy') && str_contains($installer, 'sudoers'),
+    'the installer creates a scoped reload helper');
+
+// Apply-config and provisioning use the shared proxy port for phones.
+$applier = file_get_contents(BASE_PATH . '/app/Services/Asterisk/ConfigApplier.php');
+$check(str_contains($applier, 'SipProxyManager'), 'apply-config regenerates proxy routes');
+$provisioning = file_get_contents(BASE_PATH . '/app/Services/ProvisioningService.php');
+$check(str_contains($provisioning, 'SipProxyManager'),
+    'provisioning hands phones the shared proxy port');
+
+echo "SIP proxy manager smoke checks passed.\n";

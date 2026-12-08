@@ -64,7 +64,8 @@ $check(!str_contains($disabledPorts, '[panel-transport-tcp-5080]'),
 
 $device = ['tenant_id' => $a, 'mac' => '001565aabbcc', 'vendor' => 'generic', 'model' => '', 'extension_id' => $extA, 'description' => 'Desk'];
 $body = (new App\Services\ProvisioningService())->render($device)['body'];
-$check(str_contains($body, 'sip_port=5070'), 'provisioning hands the tenant SIP port to the phone');
+$check(str_contains($body, 'sip_port=' . App\Services\SipProxyManager::LISTEN_PORT),
+    'provisioning hands every phone the shared SIP proxy port');
 
 $schema = file_get_contents(BASE_PATH . '/resources/config/schema.php');
 $check(str_contains($schema, 'sip_port') && str_contains($schema, 'sip_tcp_port') && str_contains($schema, 'sip_tls_port'), 'tenant schema carries sip_port, sip_tcp_port and sip_tls_port');

@@ -6,6 +6,7 @@ namespace App\Services;
 
 use App\Core\App;
 use App\Core\Config;
+use App\Services\SipProxyManager;
 use App\Services\Asterisk\SipPort;
 use App\Support\Str;
 
@@ -148,7 +149,8 @@ final class ProvisioningService
             'SIP_AUTH'     => $sipUser,
             'DOMAIN'       => $sipHost,
             'SIP_SERVER'   => $sipHost,
-            'SIP_PORT'     => SipPort::forTenant((int) ($d['tenant_id'] ?? $e['tenant_id'] ?? 0) ?: null),
+            // Phones register on the shared proxy port; trunks keep direct ports.
+            'SIP_PORT'     => SipProxyManager::LISTEN_PORT,
             'PROXY'        => $sipHost,
             'REGISTRAR'    => $sipHost,
             'NAME'         => $e['name'] ?? ($d['description'] ?? 'Phone'),
