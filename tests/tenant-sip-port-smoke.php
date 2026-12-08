@@ -89,4 +89,10 @@ $check(str_contains($rolesView, 'tenant_sip_port.manage'), 'role editor lists th
 $appJs = file_get_contents(BASE_PATH . '/public/assets/js/app.js');
 $check(str_contains($appJs, 'data-transport-clear'), 'shared transport toggles still clear their port on submit');
 
+// A tenant SIP port must never collide with the proxy or another tenant.
+$controllerCode = file_get_contents(BASE_PATH . '/app/Controllers/SystemController.php');
+$check(str_contains($controllerCode, 'already in use by another tenant')
+    && str_contains($controllerCode, 'reserved by the SIP proxy'),
+    'saving a colliding SIP port is rejected with a clear error');
+
 echo "Tenant SIP port smoke checks passed.\n";

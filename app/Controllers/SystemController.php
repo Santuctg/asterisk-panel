@@ -328,6 +328,20 @@ final class SystemController extends BaseController
                         Flash::error('SIP ports must be 1024–65535, excluding the RTP range 10000–20000.');
                         return Response::redirect('/system/settings');
                     }
+                    if ($value !== '' && (int) $value === \App\Services\SipProxyManager::LISTEN_PORT) {
+                        Flash::error('Port 5060 is reserved by the SIP proxy that all phones use.');
+                        return Response::redirect('/system/settings');
+                    }
+                    if ($value !== '') {
+                        $clash = (int) $this->db()->scalar(
+                            'SELECT COUNT(*) FROM settings WHERE tenant_id IS NOT NULL AND tenant_id <> ? AND `key` = ? AND value = ?',
+                            [$tid, $portKey, $value]
+                        );
+                        if ($clash > 0) {
+                            Flash::error("Port {$value} is already in use by another tenant. Each tenant needs a unique port.");
+                            return Response::redirect('/system/settings');
+                        }
+                    }
                     if ($protocol === 'tcp') { $tcpPort = $value === '' ? null : (int) $value; }
                     if ($protocol === 'tls') { $tlsPort = $value === '' ? null : (int) $value; }
                     if ($value === '') {

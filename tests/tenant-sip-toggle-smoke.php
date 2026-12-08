@@ -24,8 +24,8 @@ $_SESSION['active_tenant'] = $tid;
 $controller = new App\Controllers\SystemController();
 $post = static fn (string $tcp, string $tls): App\Core\Request => new App\Core\Request('POST', '/system/settings', [], [
     'panel_name' => 'Panel', 'timezone' => 'UTC', 'recording_mode' => 'off', 'recording_start' => 'full',
-    'sip_udp_port' => '5060', 'sip_tcp_enabled' => $tcp, 'sip_tcp_port' => '5060',
-    'sip_tls_enabled' => $tls, 'sip_tls_port' => '5061',
+    'sip_udp_port' => '5063', 'sip_tcp_enabled' => $tcp, 'sip_tcp_port' => '5070',
+    'sip_tls_enabled' => $tls, 'sip_tls_port' => '5071',
 ]);
 $controller->saveSettings($post('0', '0'));
 
