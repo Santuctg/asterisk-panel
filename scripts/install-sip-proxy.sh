@@ -43,7 +43,7 @@ require BASE_PATH . "/app/bootstrap.php";
 file_put_contents("/etc/kamailio/tenant-routes.conf", App\\Services\\SipProxyManager::renderRoutes(\$routes));
 file_put_contents("/etc/kamailio/kamailio.cfg", App\\Services\\SipProxyManager::kamailioConfig(file_get_contents("/etc/kamailio/tenant-routes.conf")));
 '
-systemctl reload kamailio
+systemctl restart kamailio
 EOF
 chmod 0755 /usr/local/sbin/asterisk-panel-proxy
 cat >/etc/sudoers.d/asterisk-panel-proxy <<'EOF'

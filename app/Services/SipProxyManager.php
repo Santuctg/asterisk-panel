@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Services;
 
 use App\Core\App;
+use App\Core\Config;
 use App\Services\Asterisk\AsteriskInstance;
 use App\Services\Asterisk\SipPort;
 
@@ -24,6 +25,27 @@ final class SipProxyManager
     public static function routes(?int $tenantId = null): array
     {
         $db = App::getInstance()->db();
+        $routes = [];
+
+        // The shared/legacy instance keeps serving tenants without their own
+        // instance row: route their domains to its port.
+        $legacyPort = (int) Config::get('asterisk.sip_port', SipPort::DEFAULT);
+        $sql = 'SELECT t.id, t.domain FROM tenants t WHERE t.enabled = 1 AND t.domain IS NOT NULL AND t.domain <> ""
+                AND t.id NOT IN (SELECT tenant_id FROM asterisk_instances WHERE enabled = 1 AND tenant_id IS NOT NULL)';
+        $params = [];
+        if ($tenantId !== null) {
+            $sql .= ' AND t.id = ?';
+            $params[] = $tenantId;
+        }
+        $sql .= ' ORDER BY t.id';
+        foreach ($db->all($sql, $params) as $row) {
+            $routes[strtolower(trim((string) $row['domain']))] = [
+                'tenant_id' => (int) $row['id'],
+                'port'      => $legacyPort,
+                'instance'  => 'asterisk',
+            ];
+        }
+
         $sql = 'SELECT t.id, t.domain, t.sip_port FROM tenants t WHERE t.enabled = 1 AND t.domain IS NOT NULL AND t.domain <> ""';
         $params = [];
         if ($tenantId !== null) {
@@ -31,11 +53,9 @@ final class SipProxyManager
             $params[] = $tenantId;
         }
         $sql .= ' ORDER BY t.id';
-
-        $routes = [];
         foreach ($db->all($sql, $params) as $row) {
             $domain = strtolower(trim((string) $row['domain']));
-            if ($domain === '') {
+            if ($domain === '' || isset($routes[$domain])) {
                 continue;
             }
             $instance = AsteriskInstance::forTenant((int) $row['id']);

@@ -73,4 +73,9 @@ $tenantController = file_get_contents(BASE_PATH . '/app/Controllers/TenantContro
 $check(!str_contains($tenantController, 'sipPorts'),
     'tenant controller no longer accepts per-tenant SIP ports');
 
+$check(str_contains($manager->kamailioConfig($cfg), 'listen=udp:0.0.0.0:5060')
+    && str_contains($manager->kamailioConfig($cfg), 'Route to tenant Asterisk'),
+    'Kamailio listens on the shared port and routes by tenant domain');
+$check(str_contains($cfg, 'alpha.example.com => 127.0.0.1:5062'), 'the legacy-less tenant routes to its instance');
+
 echo "SIP proxy manager smoke checks passed.\n";
