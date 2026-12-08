@@ -16,7 +16,7 @@ use App\Core\Config;
 final class ConfigApplier
 {
     /**
-     * @return array<string, array{files: list<string>, online: bool}> keyed by instance service name
+     * @return array<string, array{files: list<string>, online: bool, needsRestart: bool}> keyed by instance service name
      */
     public function apply(string $feature = 'all'): array
     {
@@ -34,6 +34,10 @@ final class ConfigApplier
             $generator = new ConfigGenerator($instance);
             $files = $feature === 'all' ? $generator->generateAll() : $generator->generateFor($feature);
 
+            // PJSIP transports cannot rebind on reload: when the generated
+            // port files are part of this apply, the instance needs a restart.
+            $needsRestart = in_array('pjsip_port.conf', $files, true);
+
             $online = false;
             try {
                 $ami = new AmiClient($instance);
@@ -44,7 +48,9 @@ final class ConfigApplier
             } catch (\Throwable) {
                 // A dead instance must not block the others.
             }
-            $results[$instance->serviceName()] = ['files' => $files, 'online' => $online];
+            $results[$instance->serviceName()] = [
+                'files' => $files, 'online' => $online, 'needsRestart' => $needsRestart,
+            ];
         }
         return $results;
     }

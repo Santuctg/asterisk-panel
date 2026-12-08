@@ -240,7 +240,12 @@ final class SystemController extends BaseController
             $results = (new \App\Services\Asterisk\ConfigApplier())->apply($feature);
             $total = array_sum(array_map(static fn (array $r): int => count($r['files']), $results));
             $online = count(array_filter($results, static fn (array $r): bool => $r['online']));
+            $restarts = array_filter($results, static fn (array $r): bool => !empty($r['needsRestart']));
             $msg = 'Configuration applied to ' . count($results) . ' Asterisk instance(s) (' . $total . ' files, ' . $online . ' reloaded).';
+            if ($restarts !== []) {
+                $msg .= ' SIP transports changed for: ' . implode(', ', array_keys($restarts))
+                    . ' - transports cannot rebind on reload, so restart those instances (systemctl restart <unit>) to apply the new ports.';
+            }
             if ($online < count($results)) {
                 $msg .= ' Some AMI connections were unreachable - reload those manually when ready.';
             }

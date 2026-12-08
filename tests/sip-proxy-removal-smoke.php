@@ -25,6 +25,8 @@ $check(!str_contains($provisioning, 'PHONE_AUTH_PORT'),
 $applier = file_get_contents(BASE_PATH . '/app/Services/Asterisk/ConfigApplier.php');
 $check(!str_contains($applier, 'SipProxyManager'),
     'apply-config no longer regenerates proxy routes');
+$check(str_contains($applier, 'needsRestart'),
+    'the applier flags instances whose transports changed and need a restart');
 $systemController = file_get_contents(BASE_PATH . '/app/Controllers/SystemController.php');
 $check(!str_contains($systemController, 'phone authentication port'),
     'the auth-port validation message is gone');
