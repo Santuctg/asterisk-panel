@@ -2,7 +2,7 @@
 <div class="page-head">
     <div>
         <h1>Firewall</h1>
-        <div class="subtitle">Open the ports the panel and its SIP services need</div>
+        <div class="subtitle">Open and block ports for the panel and its SIP services</div>
     </div>
 </div>
 
@@ -22,8 +22,72 @@
             <button class="btn btn-sm <?= $enabled ? 'btn-danger' : 'btn-primary' ?>" data-confirm-btn="<?= $enabled ? 'Disable the firewall? All ports become reachable.' : 'Enable the firewall? SSH (22/2222) and web (80/443) are allowed automatically first.' ?>"><?= $enabled ? 'Disable UFW' : 'Enable UFW' ?></button>
         </form>
     </div>
+</div>
+
+<div class="card mb-3">
+    <div class="card-head"><h2>Live rules</h2><span class="badge"><span class="dot"></span><?= count($rules) ?> rules</span></div>
     <div class="card-body">
-        <pre class="code-block"><code><?= e(mb_substr((string) $status, 0, 4000)) ?></code></pre>
+        <div class="table-wrap">
+            <table>
+                <thead><tr><th>Port / Range</th><th>Action</th><th></th></tr></thead>
+                <tbody>
+                <?php if ($rules === []): ?>
+                    <tr><td colspan="3" class="muted">No rules yet. Use Open all required ports below.</td></tr>
+                <?php endif; ?>
+                <?php foreach ($rules as $rule): $protected = \App\Controllers\FirewallController::isProtected($rule['spec']); ?>
+                    <tr>
+                        <td class="mono"><?= e($rule['spec']) ?></td>
+                        <td><span class="badge <?= $rule['action'] === 'ALLOW' ? 'green' : 'red' ?>"><span class="dot"></span><?= e($rule['action']) ?></span></td>
+                        <td class="ta-r">
+                            <?php if ($protected): ?>
+                                <span class="hint">system - manage over SSH</span>
+                            <?php else: ?>
+                                <form method="post" action="/system/firewall" style="display:inline">
+                                    <?= csrf() ?>
+                                    <input type="hidden" name="action" value="<?= $rule['action'] === 'ALLOW' ? 'delete-allow' : 'delete-deny' ?>">
+                                    <input type="hidden" name="port" value="<?= e(explode('/', $rule['spec'])[0]) ?>">
+                                    <input type="hidden" name="proto" value="<?= e(explode('/', $rule['spec'])[1] ?? 'udp') ?>">
+                                    <button class="btn btn-sm btn-danger" data-confirm-btn="Delete this rule?"><?= e('Delete') ?></button>
+                                </form>
+                            <?php endif; ?>
+                        </td>
+                    </tr>
+                <?php endforeach; ?>
+                </tbody>
+            </table>
+        </div>
+    </div>
+</div>
+
+<div class="card mb-3">
+    <div class="card-head"><h2>Add a custom rule</h2></div>
+    <div class="card-body">
+        <form method="post" action="/system/firewall/add" class="form-inline">
+            <?= csrf() ?>
+            <div class="form-grid">
+                <?php echo field_text('rule_port', 'Port or range', '', [
+                    'placeholder' => 'e.g. 5072 or 16384:16392',
+                    'required' => true,
+                    'hint' => 'A single port or a range like 16384:16392. Ports below 1024 are protected.',
+                ]); ?>
+                <div class="field">
+                    <label>Protocol</label>
+                    <select name="rule_proto">
+                        <option value="udp">UDP</option>
+                        <option value="tcp">TCP</option>
+                    </select>
+                </div>
+                <div class="field">
+                    <label>Action</label>
+                    <select name="rule_action">
+                        <option value="allow">Allow (open)</option>
+                        <option value="deny">Deny (block)</option>
+                    </select>
+                    <span class="hint">Deny blocks the port even if another rule allows it.</span>
+                </div>
+            </div>
+            <button class="btn btn-primary mt-3">Add rule</button>
+        </form>
     </div>
 </div>
 
@@ -48,14 +112,14 @@
                         <td>
                             <form method="post" action="/system/firewall" style="display:inline">
                                 <?= csrf() ?>
-                                <input type="hidden" name="action" value="<?= $isRange ? 'allow-range' : 'allow-port' ?>">
+                                <input type="hidden" name="action" value="allow">
                                 <input type="hidden" name="port" value="<?= e($isRange ? $range : $port) ?>">
                                 <input type="hidden" name="proto" value="<?= e($proto) ?>">
                                 <button class="btn btn-sm btn-primary">Open</button>
                             </form>
                             <form method="post" action="/system/firewall" style="display:inline">
                                 <?= csrf() ?>
-                                <input type="hidden" name="action" value="<?= $isRange ? 'delete-range' : 'delete-port' ?>">
+                                <input type="hidden" name="action" value="delete-allow">
                                 <input type="hidden" name="port" value="<?= e($isRange ? $range : $port) ?>">
                                 <input type="hidden" name="proto" value="<?= e($proto) ?>">
                                 <button class="btn btn-sm btn-danger" data-confirm-btn="Close this port? Phones or calls may stop working.">Close</button>

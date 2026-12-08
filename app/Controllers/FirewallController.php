@@ -14,7 +14,7 @@ use App\Services\SipProxyManager;
 /** System -> Firewall: manage UFW rules for the panel's ports. Superadmin only. */
 final class FirewallController extends BaseController
 {
-    private const VALID_ACTIONS = ['allow-port', 'delete-port', 'allow-range', 'delete-range'];
+    private const ACTIONS = ['allow', 'deny', 'delete-allow', 'delete-deny'];
 
     public function index(Request $request): Response
     {
@@ -27,6 +27,7 @@ final class FirewallController extends BaseController
             'error'   => $error,
             'enabled' => $error === null && str_contains((string) $status, 'Status: active'),
             'requiredPorts' => $this->requiredPorts(),
+            'rules'   => self::parseRules((string) $status),
         ]);
     }
 
@@ -38,13 +39,10 @@ final class FirewallController extends BaseController
         $ports = $this->requiredPorts();
         $done = 0;
         foreach ($ports as $spec) {
-            if (is_array($spec)) {
-                [$port, $proto] = $spec;
-                if ($this->run('allow-port', [(string) $port, $proto])[1] === null) { $done++; }
-            } else {
-                [$range, $proto] = explode('|', $spec);
-                if ($this->run('allow-range', [$range, $proto])[1] === null) { $done++; }
-            }
+            $error = is_array($spec)
+                ? $this->runRule('allow', (string) $spec[0], $spec[1])
+                : $this->runRule('allow', explode('|', $spec)[0], explode('|', $spec)[1]);
+            if ($error === null) { $done++; }
         }
         if ($done === count($ports)) {
             Flash::success('Firewall rules opened for all panel ports.');
@@ -54,24 +52,59 @@ final class FirewallController extends BaseController
         return Response::redirect('/system/firewall');
     }
 
+    /** Add a manual rule: rule_action (allow|deny) on a port or range. */
+    public function add(Request $request): Response
+    {
+        if (!$this->app->auth()->isSuperAdmin()) {
+            return Response::text('Forbidden', 403);
+        }
+        $action = $request->str('rule_action');
+        $spec = $request->str('rule_port');
+        $proto = $request->str('rule_proto', 'udp');
+        $error = $this->runRule($action, $spec, $proto);
+        if ($error === null) {
+            Flash::success('Firewall rule added: ' . $action . ' ' . $spec . '/' . $proto);
+        } else {
+            Flash::error($error);
+        }
+        return Response::redirect('/system/firewall');
+    }
+
     public function toggle(Request $request): Response
     {
         if (!$this->app->auth()->isSuperAdmin()) {
             return Response::text('Forbidden', 403);
         }
-        $action = $request->str('action');
-        $port = $request->str('port');
-        $proto = $request->str('proto', 'udp');
-        if (!in_array($action, self::VALID_ACTIONS, true)
-            || !preg_match('/^\d{1,5}$/', $port)
-            || !in_array($proto, ['udp', 'tcp'], true)) {
-            Flash::error('Invalid firewall request.');
-            return Response::redirect('/system/firewall');
+        $error = $this->runRule($request->str('action'), $request->str('port'), $request->str('proto', 'udp'));
+        if ($error === null) {
+            Flash::success('Firewall rule applied: ' . $request->str('action') . ' ' . $request->str('port') . '/' . $request->str('proto', 'udp'));
+        } else {
+            Flash::error($error);
         }
-        [$output, $error] = $this->run($action, [$port, $proto]);
-        $error === null ? Flash::success('Firewall rule applied: ' . $action . ' ' . $port . '/' . $proto)
-                        : Flash::error('Firewall change failed: ' . $error);
         return Response::redirect('/system/firewall');
+    }
+
+    /** Validate and run one rule change; null on success, error text on failure. */
+    private function runRule(string $action, string $spec, string $proto): ?string
+    {
+        if (!in_array($action, self::ACTIONS, true)
+            || !preg_match('/^\d{1,5}(:\d{1,5})?$/', $spec)
+            || !in_array($proto, ['udp', 'tcp'], true)) {
+            return 'Invalid firewall request.';
+        }
+        $port = (int) explode(':', $spec)[0];
+        if ($port < 1024) {
+            return 'Ports below 1024 are protected and managed over SSH only.';
+        }
+        if (str_contains($spec, ':')) {
+            [$start, $end] = array_map('intval', explode(':', $spec));
+            if ($start > $end) {
+                return 'Range start must not exceed its end.';
+            }
+        }
+        $verb = $action . (str_contains($spec, ':') ? '-range' : '-port');
+        [, $error] = $this->run($verb, [$spec, $proto]);
+        return $error;
     }
 
     /** Turn UFW on (management ports auto-allowed first) or off. */
@@ -86,6 +119,25 @@ final class FirewallController extends BaseController
             ? Flash::success($verb === 'enable' ? 'Firewall enabled. SSH and web access were protected first.' : 'Firewall disabled.')
             : Flash::error('Firewall change failed: ' . $error);
         return Response::redirect('/system/firewall');
+    }
+
+    /** Parse `ufw status` output into [spec, action] rows (v4 only). */
+    public static function parseRules(string $status): array
+    {
+        $rules = [];
+        foreach (preg_split('/\R/', $status) ?: [] as $line) {
+            if (str_contains($line, '(v6)')) { continue; }
+            if (!preg_match('/^(\S+)\s+(ALLOW|DENY|LIMIT|REJECT)\s+/', $line, $m)) { continue; }
+            $rules[] = ['spec' => $m[1], 'action' => $m[2]];
+        }
+        return $rules;
+    }
+
+    /** Ports below 1024 (SSH/web) are system-managed and never editable here. */
+    public static function isProtected(string $spec): bool
+    {
+        $port = (int) explode('/', explode(':', $spec)[0])[0];
+        return $port < 1024;
     }
 
     /** The ports the panel needs open: proxy port, TCP/TLS, RTP range. */

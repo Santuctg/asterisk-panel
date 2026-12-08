@@ -10,6 +10,8 @@ shift || true
 
 validate_port() {
     [[ "$1" =~ ^[0-9]{1,5}$ ]] || { echo "Invalid port: $1" >&2; exit 2; }
+    # Ports below 1024 are system/SSH/web ports: they are managed over SSH,
+    # never from the web, so a compromised panel cannot lock the operator out.
     (( 10#"$1" >= 1024 && 10#"$1" <= 65535 )) || { echo "Port out of range: $1" >&2; exit 2; }
 }
 
@@ -32,17 +34,33 @@ case "$VERB" in
         validate_port "$1"; validate_proto "$2"
         ufw allow "$1/$2" comment "Asterisk Panel"
         ;;
-    delete-port)
+    deny-port)
+        validate_port "$1"; validate_proto "$2"
+        ufw deny "$1/$2" comment "Asterisk Panel block"
+        ;;
+    delete-allow-port)
         validate_port "$1"; validate_proto "$2"
         ufw delete allow "$1/$2"
+        ;;
+    delete-deny-port)
+        validate_port "$1"; validate_proto "$2"
+        ufw delete deny "$1/$2"
         ;;
     allow-range)
         validate_range "$1"; validate_proto "$2"
         ufw allow "$1/$2" comment "Asterisk Panel"
         ;;
-    delete-range)
+    deny-range)
+        validate_range "$1"; validate_proto "$2"
+        ufw deny "$1/$2" comment "Asterisk Panel block"
+        ;;
+    delete-allow-range)
         validate_range "$1"; validate_proto "$2"
         ufw delete allow "$1/$2"
+        ;;
+    delete-deny-range)
+        validate_range "$1"; validate_proto "$2"
+        ufw delete deny "$1/$2"
         ;;
     # Turning UFW on must never lock out SSH or the web panel: the vital
     # management ports are allowed first, every time, before enable runs.
@@ -56,7 +74,7 @@ case "$VERB" in
         ufw disable
         ;;
     *)
-        echo "Usage: asterisk-panel-firewall status | enable | disable | allow-port PORT PROTO | delete-port PORT PROTO | allow-range START:END PROTO | delete-range START:END PROTO" >&2
+        echo "Usage: asterisk-panel-firewall status | enable | disable | {allow,deny,delete-allow,delete-deny}-{port|range} SPEC PROTO" >&2
         exit 2
         ;;
 esac

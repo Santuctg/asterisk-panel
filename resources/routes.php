@@ -232,6 +232,7 @@ $router->post('/system/backup/delete', [BackupController::class, 'delete'], [Aut
 // Firewall (global; superadmin only - a misconfigured firewall can cut off the PBX).
 $router->get('/system/firewall', [FirewallController::class, 'index'], [Auth::requireSuperAdmin()]);
 $router->post('/system/firewall', [FirewallController::class, 'toggle'], [Auth::requireSuperAdmin(), Csrf::middleware(...)]);
+$router->post('/system/firewall/add', [FirewallController::class, 'add'], [Auth::requireSuperAdmin(), Csrf::middleware(...)]);
 $router->post('/system/firewall/all', [FirewallController::class, 'apply'], [Auth::requireSuperAdmin(), Csrf::middleware(...)]);
 $router->post('/system/firewall/power', [FirewallController::class, 'power'], [Auth::requireSuperAdmin(), Csrf::middleware(...)]);
 

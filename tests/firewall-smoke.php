@@ -21,6 +21,10 @@ $check(str_contains($helper, '^[0-9]{1,5}$') || str_contains($helper, 'regex'),
     'port arguments are validated');
 $check(str_contains($helper, 'ufw --force enable') && str_contains($helper, '22/tcp'),
     'enable protects SSH/web ports before turning UFW on');
+$check(str_contains($helper, 'deny-port') && str_contains($helper, 'deny-range'),
+    'the helper can add explicit deny rules');
+$check(str_contains($helper, 'delete-allow-port') && str_contains($helper, 'delete-deny-range'),
+    'the helper can delete allow and deny rules by spec');
 $check(is_file(BASE_PATH . '/scripts/install-firewall-helper.sh'), 'the firewall installer exists');
 $installer = file_get_contents(BASE_PATH . '/scripts/install-firewall-helper.sh');
 $check(str_contains($installer, 'sudoers') && str_contains($installer, 'asterisk-panel-firewall'),
@@ -50,5 +54,19 @@ $check($ports[0] === [5060, 'udp'], 'the phone port is a [port, proto] pair');
 $check($ports[1] === [5061, 'tcp'], 'the TCP port is a [port, proto] pair');
 $check($ports[2] === [5062, 'tcp'], 'the TLS port is a [port, proto] pair');
 $check($ports[3] === '10000:20000|udp', 'the RTP range is a range string, not a nested array');
+
+// 3. Live ufw status output is parsed into a rule list for the page.
+$sample = "Status: active\n\nTo                         Action      From\n--                         ------      ----\n5060/udp                   ALLOW       Anywhere                   # Asterisk Panel\n10000:20000/udp            ALLOW       Anywhere                   # Asterisk Panel\n22/tcp                     ALLOW       Anywhere                   # Asterisk Panel management\n5072/udp                   DENY        Anywhere                   # manual block\n5060/udp (v6)              ALLOW       Anywhere (v6)\n";
+$rules = App\Controllers\FirewallController::parseRules($sample);
+$check(count($rules) === 4, 'v6 duplicates and header lines are skipped');
+$check($rules[0] === ['spec' => '5060/udp', 'action' => 'ALLOW'], 'the first rule parses with spec and action');
+$check($rules[3] === ['spec' => '5072/udp', 'action' => 'DENY'], 'deny rules parse too');
+$check(App\Controllers\FirewallController::isProtected('22/tcp'), 'low-numbered management ports are protected from web edits');
+$check(!App\Controllers\FirewallController::isProtected('5072/udp'), 'SIP ports are not protected');
+
+// 4. The page offers a manual add-rule form and a live rules table.
+$view = file_get_contents(BASE_PATH . '/themes/default/views/system/firewall.php');
+$check(str_contains($view, 'Add rule') && str_contains($view, 'foreach ($rules as $rule)'),
+    'the view lists live rules and has a manual add form');
 
 echo "Firewall management smoke checks passed.\n";
