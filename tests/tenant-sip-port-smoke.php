@@ -64,8 +64,8 @@ $check(!str_contains($disabledPorts, '[panel-transport-tcp-5080]'),
 
 $device = ['tenant_id' => $a, 'mac' => '001565aabbcc', 'vendor' => 'generic', 'model' => '', 'extension_id' => $extA, 'description' => 'Desk'];
 $body = (new App\Services\ProvisioningService())->render($device)['body'];
-$check(str_contains($body, 'sip_port=' . App\Services\SipProxyManager::PHONE_AUTH_PORT),
-    'provisioning hands every phone the shared SIP proxy port');
+$check(str_contains($body, 'sip_port=5070'),
+    'provisioning hands the phone the tenant SIP port');
 
 $schema = file_get_contents(BASE_PATH . '/resources/config/schema.php');
 $check(str_contains($schema, 'sip_port') && str_contains($schema, 'sip_tcp_port') && str_contains($schema, 'sip_tls_port'), 'tenant schema carries sip_port, sip_tcp_port and sip_tls_port');
@@ -87,15 +87,13 @@ $rolesView = file_get_contents(BASE_PATH . '/themes/default/views/roles/index.ph
 $check(str_contains($rolesView, 'tenant_sip_port.manage'), 'role editor lists the tenant SIP port permission');
 
 $appJs = file_get_contents(BASE_PATH . '/public/assets/js/app.js');
-$check(str_contains($body, 'sip_port=' . App\Services\SipProxyManager::PHONE_AUTH_PORT),
-    'provisioning hands every phone the shared auth port (5060)');
-$appJs = file_get_contents(BASE_PATH . '/public/assets/js/app.js');
+$check(str_contains($body, 'sip_port=' . App\Services\Asterisk\SipPort::tenantPort($a)),
+    'provisioning hands the phone the tenant SIP port');
 $check(str_contains($appJs, 'data-transport-clear'), 'shared transport toggles still clear their port on submit');
 
-// A tenant SIP port must never collide with the proxy or another tenant.
+// A tenant SIP port must never collide with another tenant.
 $controllerCode = file_get_contents(BASE_PATH . '/app/Controllers/SystemController.php');
-$check(str_contains($controllerCode, 'already in use by another tenant')
-    && str_contains($controllerCode, 'phone authentication port'),
+$check(str_contains($controllerCode, 'already in use by another tenant'),
     'saving a colliding SIP port is rejected with a clear error');
 
 echo "Tenant SIP port smoke checks passed.\n";

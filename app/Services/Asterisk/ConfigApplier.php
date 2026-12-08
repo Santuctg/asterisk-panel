@@ -6,7 +6,6 @@ namespace App\Services\Asterisk;
 
 use App\Core\App;
 use App\Core\Config;
-use App\Services\SipProxyManager;
 
 /**
  * Regenerates and reloads configuration for every Asterisk instance.
@@ -34,14 +33,6 @@ final class ConfigApplier
 
             $generator = new ConfigGenerator($instance);
             $files = $feature === 'all' ? $generator->generateAll() : $generator->generateFor($feature);
-
-            // Keep the shared SIP proxy's domain -> instance table current.
-            try {
-                $routes = SipProxyManager::renderRoutes(SipProxyManager::routes());
-                @file_put_contents('/etc/kamailio/tenant-routes.conf', $routes);
-            } catch (\Throwable) {
-                // Kamailio is optional: a direct-port install has no config dir.
-            }
 
             $online = false;
             try {

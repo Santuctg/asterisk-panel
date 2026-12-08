@@ -33,12 +33,28 @@ final class SipPort
         return self::valid($port) ? (int) $port : self::DEFAULT;
     }
 
-    /** The port a tenant instance uses for a protocol (falls back to the global one). */
+    /** The port a tenant's phones use: settings override, tenants.sip_port column, then global. */
     public static function tenantPort(?int $tenantId, string $protocol = 'udp'): int
     {
         if ($tenantId !== null && $tenantId > 0) {
             $settings = self::forTenant($tenantId);
-            return (int) ($settings[$protocol . '_port'] ?? 0) ?: self::configured();
+            if ((int) ($settings[$protocol . '_port'] ?? 0) > 0 && empty($settings['inherited'][$protocol . '_port'])) {
+                return (int) $settings[$protocol . '_port'];
+            }
+            // Fall back to the tenants-table port (instance provisioning path).
+            try {
+                $column = match ($protocol) {
+                    'tcp' => 'sip_tcp_port',
+                    'tls' => 'sip_tls_port',
+                    default => 'sip_port',
+                };
+                $value = App::getInstance()->db()->scalar("SELECT {$column} FROM tenants WHERE id = ?", [$tenantId]);
+                if ((string) ($value ?? '') !== '' && self::valid((string) $value)) {
+                    return (int) $value;
+                }
+            } catch (\Throwable) {
+                // Older schema without the column.
+            }
         }
         return self::configured();
     }
