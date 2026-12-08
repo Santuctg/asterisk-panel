@@ -27,24 +27,11 @@ final class SipProxyManager
      */
     public static function internalPort(int $tenantId, ?int $assigned = null): int
     {
-        if ($assigned !== null && $assigned > 0
-            && !in_array($assigned, self::proxyPorts(), true)) {
-            return $assigned;
-        }
-        $db = App::getInstance()->db();
-        $used = [];
-        try {
-            foreach ($db->all('SELECT sip_port FROM tenants WHERE sip_port IS NOT NULL') as $row) {
-                $used[] = (int) $row['sip_port'];
-            }
-        } catch (\Throwable) {
-            // Older schema: derive from the id.
-        }
+        // The deterministic internal port for a tenant: 5070 + id. Web ports
+        // (tenants.sip_port) are proxy listeners and do not constrain this -
+        // only other internal ports do, and those are equally deterministic.
         $port = self::INTERNAL_BASE + $tenantId;
-        while (in_array($port, $used, true) || in_array($port, self::proxyPorts(), true)) {
-            $port++;
-        }
-        return $port;
+        return SipPort::valid((string) $port) ? $port : $port + 10000;
     }
 
     /** Every port the proxy must listen on: the shared default + tenant web ports. */

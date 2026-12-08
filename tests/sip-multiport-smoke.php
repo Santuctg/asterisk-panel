@@ -19,7 +19,6 @@ $c = $db->insert('tenants', ['name' => 'C', 'context' => 'tc', 'domain' => 'c.ex
 App\Services\Asterisk\AsteriskInstance::ensureForTenant($a);
 App\Services\Asterisk\AsteriskInstance::ensureForTenant($b);
 App\Services\Asterisk\AsteriskInstance::ensureForTenant($c);
-
 // The proxy listens on 5060 (default) AND on the assigned 3400.
 $ports = App\Services\SipProxyManager::proxyPorts();
 $check(in_array(5060, $ports, true) && in_array(3400, $ports, true),
