@@ -34,24 +34,20 @@
                 <?php if ($rules === []): ?>
                     <tr><td colspan="4" class="muted">No rules yet. Use Open all required ports below.</td></tr>
                 <?php endif; ?>
-                <?php foreach ($rules as $rule): $protected = \App\Controllers\FirewallController::isProtected($rule['spec']); ?>
+                <?php foreach ($rules as $rule): ?>
                     <tr>
                         <td class="mono"><?= e($rule['spec']) ?></td>
                         <td><span class="badge <?= $rule['action'] === 'ALLOW' ? 'green' : 'red' ?>"><span class="dot"></span><?= e($rule['action']) ?></span></td>
                         <td class="mono"><?= $rule['from'] === 'Anywhere' ? '<span class="muted">anywhere</span>' : e($rule['from']) ?></td>
                         <td class="ta-r">
-                            <?php if ($protected): ?>
-                                <span class="hint">system - manage over SSH</span>
-                            <?php else: ?>
-                                <form method="post" action="/system/firewall" style="display:inline">
-                                    <?= csrf() ?>
-                                    <input type="hidden" name="action" value="<?= $rule['action'] === 'ALLOW' ? 'delete-allow' : 'delete-deny' ?>">
-                                    <input type="hidden" name="port" value="<?= e(explode('/', $rule['spec'])[0]) ?>">
-                                    <input type="hidden" name="proto" value="<?= e(explode('/', $rule['spec'])[1] ?? 'udp') ?>">
-                                    <input type="hidden" name="from" value="<?= e($rule['from']) ?>">
-                                    <button class="btn btn-sm btn-danger" data-confirm-btn="Delete this rule?">Delete</button>
-                                </form>
-                            <?php endif; ?>
+                            <form method="post" action="/system/firewall" style="display:inline">
+                                <?= csrf() ?>
+                                <input type="hidden" name="action" value="<?= $rule['action'] === 'ALLOW' ? 'delete-allow' : 'delete-deny' ?>">
+                                <input type="hidden" name="port" value="<?= e(explode('/', $rule['spec'])[0]) ?>">
+                                <input type="hidden" name="proto" value="<?= e(explode('/', $rule['spec'])[1] ?? 'udp') ?>">
+                                <input type="hidden" name="from" value="<?= e($rule['from']) ?>">
+                                <button class="btn btn-sm btn-danger" data-confirm-btn="<?= \App\Controllers\FirewallController::isLowPort($rule['spec']) ? 'WARNING: this is an SSH/web management port. Deleting it while the firewall is active can lock you out of the server. Delete anyway?' : 'Delete this rule?' ?>">Delete</button>
+                            </form>
                         </td>
                     </tr>
                 <?php endforeach; ?>
@@ -94,11 +90,18 @@
         <?php else: ?>
             <div class="table-wrap">
                 <table>
-                    <thead><tr><th>Zone</th><th>Addresses</th><th>Open a port for this zone</th><th></th></tr></thead>
+                    <thead><tr><th>Zone</th><th>Open ports</th><th>Addresses</th><th>Open a port for this zone</th><th></th></tr></thead>
                     <tbody>
                     <?php foreach ($zones as $zone): $cidrList = array_values(array_filter(explode("\n", (string) $zone['cidrs']))); ?>
                         <tr>
                             <td><strong><?= e($zone['name']) ?></strong><?php if (!empty($zone['note'])): ?><br><span class="hint"><?= e($zone['note']) ?></span><?php endif; ?></td>
+                            <td>
+                                <?php $zp = $zonePorts[(int) $zone['id']] ?? []; ?>
+                                <?php if ($zp === []): ?><span class="hint">none</span><?php endif; ?>
+                                <?php foreach ($zp as $r): ?>
+                                    <span class="badge <?= $r['action'] === 'ALLOW' ? 'green' : 'red' ?>"><span class="dot"></span><?= e($r['spec'] . ' ' . $r['action']) ?></span>
+                                <?php endforeach; ?>
+                            </td>
                             <td class="mono"><?= e(implode('<br>', $cidrList)) ?></td>
                             <td>
                                 <form method="post" action="/system/firewall/zones/apply" style="display:flex;gap:6px;align-items:center;flex-wrap:wrap">

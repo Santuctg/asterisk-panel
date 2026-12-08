@@ -25,13 +25,25 @@ final class FirewallController extends BaseController
         [$status, $error] = $this->run('status');
         $db = $this->app->db();
         $editId = $request->int('edit', 0);
+        $zones = $db->all('SELECT * FROM firewall_zones ORDER BY name');
+        $rules = self::parseRules((string) $status);
+        // Ports currently opened/blocked per zone, for the zone table.
+        $zonePorts = [];
+        foreach ($zones as $zone) {
+            $cidrs = array_values(array_filter(preg_split('/\R/', (string) $zone['cidrs']) ?: []));
+            $zonePorts[(int) $zone['id']] = array_values(array_filter(
+                $rules,
+                static fn (array $r): bool => in_array($r['from'], $cidrs, true)
+            ));
+        }
         return $this->view('system/firewall', [
             'status'  => $status,
             'error'   => $error,
             'enabled' => $error === null && str_contains((string) $status, 'Status: active'),
             'requiredPorts' => $this->requiredPorts(),
-            'rules'   => self::parseRules((string) $status),
-            'zones'   => $db->all('SELECT * FROM firewall_zones ORDER BY name'),
+            'rules'   => $rules,
+            'zones'   => $zones,
+            'zonePorts' => $zonePorts,
             'editing' => $editId > 0 ? ($db->one('SELECT * FROM firewall_zones WHERE id = ?', [$editId]) ?? null) : null,
         ]);
     }
@@ -99,10 +111,6 @@ final class FirewallController extends BaseController
             || !in_array($proto, ['udp', 'tcp'], true)) {
             return 'Invalid firewall request.';
         }
-        $port = (int) explode(':', $spec)[0];
-        if ($port < 1024) {
-            return 'Ports below 1024 are protected and managed over SSH only.';
-        }
         if (str_contains($spec, ':')) {
             [$start, $end] = array_map('intval', explode(':', $spec));
             if ($start > $end) {
@@ -134,11 +142,11 @@ final class FirewallController extends BaseController
         return $rules;
     }
 
-    /** Ports below 1024 (SSH/web) are system-managed and never editable here. */
-    public static function isProtected(string $spec): bool
+    /** Ports below 1024 (SSH/web) get an extra lockout warning when deleted. */
+    public static function isLowPort(string $spec): bool
     {
         $port = (int) explode('/', explode(':', $spec)[0])[0];
-        return $port < 1024;
+        return $port > 0 && $port < 1024;
     }
 
     /** The ports the panel needs open: proxy port, TCP/TLS, RTP range. */

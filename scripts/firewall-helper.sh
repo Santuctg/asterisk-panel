@@ -10,9 +10,7 @@ shift || true
 
 validate_port() {
     [[ "$1" =~ ^[0-9]{1,5}$ ]] || { echo "Invalid port: $1" >&2; exit 2; }
-    # Ports below 1024 are system/SSH/web ports: they are managed over SSH,
-    # never from the web, so a compromised panel cannot lock the operator out.
-    (( 10#"$1" >= 1024 && 10#"$1" <= 65535 )) || { echo "Port out of range: $1" >&2; exit 2; }
+    (( 10#"$1" >= 1 && 10#"$1" <= 65535 )) || { echo "Port out of range: $1" >&2; exit 2; }
 }
 
 validate_proto() {
@@ -23,7 +21,7 @@ validate_range() {
     [[ "$1" =~ ^[0-9]{1,5}:[0-9]{1,5}$ ]] || { echo "Invalid range: $1" >&2; exit 2; }
     local start="${1%%:*}" end="${1##*:}"
     (( 10#"$start" <= 10#"$end" )) || { echo "Invalid range order: $1" >&2; exit 2; }
-    (( 10#"$start" >= 1024 )) || { echo "Range start out of range: $1" >&2; exit 2; }
+    (( 10#"$start" >= 1 )) || { echo "Range start out of range: $1" >&2; exit 2; }
 }
 
 # Idempotently drop inbound UDP 5070-5099 (the internal Asterisk listener

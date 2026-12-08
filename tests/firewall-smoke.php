@@ -63,8 +63,11 @@ $rules = App\Controllers\FirewallController::parseRules($sample);
 $check(count($rules) === 4, 'v6 duplicates and header lines are skipped');
 $check($rules[0] === ['spec' => '5060/udp', 'action' => 'ALLOW', 'from' => 'Anywhere'], 'the first rule parses with spec, action and source');
 $check($rules[3] === ['spec' => '5072/udp', 'action' => 'DENY', 'from' => 'Anywhere'], 'deny rules parse too');
-$check(App\Controllers\FirewallController::isProtected('22/tcp'), 'low-numbered management ports are protected from web edits');
-$check(!App\Controllers\FirewallController::isProtected('5072/udp'), 'SIP ports are not protected');
+// 22/80/443 are deletable from the web now (with a lockout warning).
+$check(!method_exists(App\Controllers\FirewallController::class, 'isProtected'),
+    'management ports are no longer locked from the web');
+$check(str_contains($helper, '>= 1') && !str_contains($helper, '>= 1024'),
+    'the helper accepts ports below 1024 for delete');
 
 // 4. The page offers a manual add-rule form and a live rules table.
 $view = file_get_contents(BASE_PATH . '/themes/default/views/system/firewall.php');
@@ -87,6 +90,7 @@ $check(str_contains($zc, 'filter_var') || str_contains($zc, 'preg_match'),
 $routes = file_get_contents(BASE_PATH . '/resources/routes.php');
 $check(str_contains($routes, '/system/firewall/zones'), 'zone routes are registered');
 $check(str_contains($view, 'Zones'), 'the firewall view shows zones');
+$check(str_contains($view, '$zonePorts'), 'the view lists each zone\'s applied ports');
 
 // 6. Rule parsing keeps the source column so zone rules can be deleted.
 $sample2 = "5060/udp                   ALLOW IN    103.10.0.0/24            # Asterisk Panel\n";
