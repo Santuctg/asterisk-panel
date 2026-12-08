@@ -110,13 +110,9 @@ final class SipProxyManager
             if ($instance->isLegacy()) {
                 continue;
             }
-            $port = (int) ($row['sip_port'] ?? 0);
-            // The stored port is the tenant's WEB (phone) port: a proxy
-            // listener. The instance route targets its derived internal port.
-            if ($port <= 0) {
-                continue;
-            }
-            $port = self::internalPort((int) $row['id'], $port);
+            // The internal port is always derived (5070 + id); the web port
+            // concept no longer exists.
+            $port = self::internalPort((int) $row['id']);
             $routes[$domain] = [
                 'tenant_id' => (int) $row['id'],
                 'port'      => $port,
