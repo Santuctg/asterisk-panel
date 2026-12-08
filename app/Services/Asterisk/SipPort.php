@@ -33,33 +33,21 @@ final class SipPort
         return self::valid($port) ? (int) $port : self::DEFAULT;
     }
 
-    /** The port a tenant's phones and trunks use for a protocol (falls back to the global one). */
-    public static function forTenant(?int $tenantId, string $protocol = 'udp'): int
+    /** The port a tenant instance uses for a protocol (falls back to the global one). */
+    public static function tenantPort(?int $tenantId, string $protocol = 'udp'): int
     {
         if ($tenantId !== null && $tenantId > 0) {
-            $column = match ($protocol) {
-                'tcp' => 'sip_tcp_port',
-                'tls' => 'sip_tls_port',
-                default => 'sip_port',
-            };
-            try {
-                $value = App::getInstance()->db()->scalar("SELECT {$column} FROM tenants WHERE id = ?", [$tenantId]);
-                $port = (string) ($value ?? '');
-                if ($port !== '' && self::valid($port)) {
-                    return (int) $port;
-                }
-            } catch (\Throwable) {
-                // Older schema without the column: use the global port.
-            }
+            $settings = self::forTenant($tenantId);
+            return (int) ($settings[$protocol . '_port'] ?? 0) ?: self::configured();
         }
-        $settings = self::settings();
-        return match ($protocol) {
-            'tcp' => $settings['tcp_port'],
-            'tls' => $settings['tls_port'],
-            default => self::configured(),
-        };
+        return self::configured();
     }
 
+    /**
+     * Global SIP transport settings (the defaults inherited by tenants).
+     *
+     * @return array<string, mixed>
+     */
     public static function settings(): array
     {
         $tcp = self::value('sip_tcp_port');
@@ -73,6 +61,46 @@ final class SipPort
             'tls_cert' => self::TLS_CERT,
             'tls_key' => self::TLS_KEY,
         ];
+    }
+
+    /** Effective settings for a tenant: tenant overrides fall back to globals. */
+    public static function forTenant(?int $tenantId): array
+    {
+        $defaults = self::settings();
+        $defaults['inherited'] = [
+            'udp_port' => true, 'tcp_enabled' => true, 'tcp_port' => true,
+            'tls_enabled' => true, 'tls_port' => true,
+        ];
+        if ($tenantId === null || $tenantId <= 0) {
+            return $defaults;
+        }
+        $keys = ['sip_udp_port' => 'udp_port', 'sip_tcp_enabled' => 'tcp_enabled',
+                 'sip_tcp_port' => 'tcp_port', 'sip_tls_enabled' => 'tls_enabled',
+                 'sip_tls_port' => 'tls_port'];
+        try {
+            $db = App::getInstance()->db();
+            foreach ($keys as $key => $field) {
+                $value = $db->scalar(
+                    'SELECT value FROM settings WHERE tenant_id = ? AND `key` = ? ORDER BY id DESC LIMIT 1',
+                    [$tenantId, $key]
+                );
+                if ($value === false || $value === null || $value === '') {
+                    $defaults['inherited'][$field] = true;
+                    continue;
+                }
+                unset($defaults['inherited'][$field]);
+                if (str_ends_with($field, '_enabled')) {
+                    $defaults[$field] = (string) $value === '1';
+                } elseif ($field === 'udp_port') {
+                    $defaults[$field] = (int) $value;
+                } else {
+                    $defaults[$field] = (int) $value;
+                }
+            }
+        } catch (\Throwable) {
+            // Use the inherited values when the settings table is unavailable.
+        }
+        return $defaults;
     }
 
     private static function value(string $key): mixed

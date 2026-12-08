@@ -260,16 +260,20 @@ final class SystemController extends BaseController
     {
         $tid = $this->tenantId();
         $settings = $this->loadSettings($tid);
+        $sipTenant = null;
+        $sipTransports = null;
         if ($tid) {
-            $tenantTimezone = $this->db()->scalar('SELECT timezone FROM tenants WHERE id = ?', [$tid]);
-            $settings['timezone'] = \normalize_timezone(is_string($tenantTimezone) ? $tenantTimezone : null, 'UTC');
+            $tenantRow = $this->db()->one('SELECT id, name, timezone FROM tenants WHERE id = ?', [$tid]);
+            $settings['timezone'] = \normalize_timezone(is_string($tenantRow['timezone'] ?? null) ? $tenantRow['timezone'] : null, 'UTC');
+            $sipTenant = $tenantRow;
+            $sipTransports = \App\Services\Asterisk\SipPort::forTenant($tid);
         }
 
         return $this->view('system/settings', [
             'settings' => $settings,
-            'sipPort'  => SipPort::configured(),
-            'sipTransports' => SipPort::settings(),
-            'canChangeSipPort' => $this->app->auth()->isSuperAdmin(),
+            'sipPort'  => \App\Services\Asterisk\SipPort::configured(),
+            'sipTransports' => $sipTransports,
+            'sipTenant' => $sipTenant,
             'ami'      => [
                 'host'     => config('asterisk.ami.host', '127.0.0.1'),
                 'port'     => config('asterisk.ami.port', 5038),
@@ -310,6 +314,47 @@ final class SystemController extends BaseController
         }
         if ($tid) {
             $this->db()->update('tenants', $tid, ['timezone' => $timezone, 'updated_at' => date('Y-m-d H:i:s')]);
+            if ($this->app->auth()->can('tenant_sip_port.manage')) {
+                $ports = [];
+                $tcpPort = null;
+                $tlsPort = null;
+                foreach (['udp' => 'sip_udp_port', 'tcp' => 'sip_tcp_port', 'tls' => 'sip_tls_port'] as $protocol => $portKey) {
+                    $enabled = $request->bool("sip_{$protocol}_enabled", true);
+                    $value = trim($request->str("sip_{$protocol}_port"));
+                    if ($protocol !== 'udp') {
+                        $ports["sip_{$protocol}_enabled"] = $enabled ? '1' : '0';
+                    }
+                    if ($value !== '' && !\App\Services\Asterisk\SipPort::valid($value)) {
+                        Flash::error('SIP ports must be 1024–65535, excluding the RTP range 10000–20000.');
+                        return Response::redirect('/system/settings');
+                    }
+                    if ($protocol === 'tcp') { $tcpPort = $value === '' ? null : (int) $value; }
+                    if ($protocol === 'tls') { $tlsPort = $value === '' ? null : (int) $value; }
+                    if ($value === '') {
+                        // Empty means inherit the global default: remove overrides.
+                        $this->db()->run('DELETE FROM settings WHERE tenant_id = ? AND `key` = ?', [$tid, $portKey]);
+                        if ($protocol !== 'udp') {
+                            $this->db()->run('DELETE FROM settings WHERE tenant_id = ? AND `key` = ?', [$tid, "sip_{$protocol}_enabled"]);
+                        }
+                        continue;
+                    }
+                    $ports[$portKey] = $value;
+                }
+                if ($tcpPort !== null && $tlsPort !== null && $tcpPort === $tlsPort) {
+                    Flash::error('SIP TCP and TLS must use different ports.');
+                    return Response::redirect('/system/settings');
+                }
+                foreach ($ports as $key => $value) {
+                    $existing = $this->db()->one(
+                        'SELECT id FROM settings WHERE tenant_id = ? AND `key` = ? ORDER BY id DESC LIMIT 1', [$tid, $key]
+                    );
+                    if ($existing) {
+                        $this->db()->update('settings', (int) $existing['id'], ['value' => (string) $value, 'updated_at' => date('Y-m-d H:i:s')]);
+                    } else {
+                        $this->db()->insert('settings', ['tenant_id' => $tid, 'key' => $key, 'value' => (string) $value, 'created_at' => date('Y-m-d H:i:s')]);
+                    }
+                }
+            }
         } else {
             $this->saveGlobalSetting('timezone', $timezone);
         }

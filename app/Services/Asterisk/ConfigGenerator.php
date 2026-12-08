@@ -203,7 +203,7 @@ final class ConfigGenerator
             return $port;
         }
         // UDP is mandatory for phones; TCP/TLS only exist when the tenant set a port.
-        return $protocol === 'udp' ? SipPort::forTenant($this->scopeTenantId, 'udp') : 0;
+        return $protocol === 'udp' ? SipPort::tenantPort($this->scopeTenantId, 'udp') : 0;
     }
 
     /** @var array<string, array<int,int>>|null protocol => tenant id => custom port */

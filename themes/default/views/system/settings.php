@@ -20,35 +20,41 @@ $s = static fn (string $k, string $d = '') => $settings[$k] ?? $d;
 <form method="post" action="/system/settings" enctype="multipart/form-data">
     <?= csrf() ?>
 
-<?php if (!empty($canChangeSipPort)): ?>
+<?php if (!empty($sipTransports) && !empty($sipTenant)): ?>
 <div class="card" id="sip-transports">
-    <div class="card-head"><h2>SIP transports</h2></div>
+    <div class="card-head"><h2>SIP transports — <?= e($sipTenant['name']) ?></h2></div>
     <div class="card-body">
         <div class="form-grid">
-            <?php echo field_text('sip_udp_port', 'SIP UDP port', (string) ($sipTransports['udp_port'] ?? $sipPort ?? 5060), [
-                'type' => 'number', 'min' => 1024, 'max' => 65535,
-                'hint' => 'Standard connectionless SIP transport. UDP and TCP may share the same port number.',
-            ]); ?>
-            <?php echo field_select('sip_tcp_enabled', 'SIP TCP', ['1' => 'On', '0' => 'Off'], !empty($sipTransports['tcp_enabled']) ? '1' : '0', [
-                'attrs' => 'data-transport-toggle="sip_tcp_port"',
-                'hint' => 'Turn Off to stop accepting desk-phone and trunk registrations over TCP.',
-            ]); ?>
-            <?php echo field_text('sip_tcp_port', 'SIP TCP port', (string) ($sipTransports['tcp_port'] ?? 5060), [
-                'type' => 'number', 'min' => 1024, 'max' => 65535,
-            ]); ?>
-            <?php echo field_select('sip_tls_enabled', 'SIP TLS', ['1' => 'On', '0' => 'Off'], !empty($sipTransports['tls_enabled']) ? '1' : '0', [
-                'attrs' => 'data-transport-toggle="sip_tls_port"',
-                'hint' => 'Turn Off to stop encrypted SIP signalling. Media encryption remains separate.',
-            ]); ?>
-            <?php echo field_text('sip_tls_port', 'SIP TLS port', (string) ($sipTransports['tls_port'] ?? 5061), [
-                'type' => 'number', 'min' => 1024, 'max' => 65535,
-                'hint' => 'TLS must use a different TCP port. The default is 5061.',
-            ]); ?>
-            <div class="field"><label>TLS certificate</label><input type="text" value="<?= e((string) ($sipTransports['tls_cert'] ?? '/etc/asterisk/keys/asterisk-panel.crt')) ?>" readonly><span class="hint">The updater copies the panel HTTPS certificate when available; otherwise it creates a protected self-signed fallback.</span></div>
+            <?php
+            $sipFields = [
+                ['sip_udp_port', 'SIP UDP port', 'udp_port', 'Standard connectionless SIP transport.'],
+                ['sip_tcp_enabled', 'SIP TCP', 'tcp_enabled', 'Turn Off to stop TCP registrations.'],
+                ['sip_tcp_port', 'SIP TCP port', 'tcp_port', ''],
+                ['sip_tls_enabled', 'SIP TLS', 'tls_enabled', 'Turn Off to stop encrypted SIP signalling.'],
+                ['sip_tls_port', 'SIP TLS port', 'tls_port', 'TLS must use a different TCP port.'],
+            ];
+            foreach ($sipFields as [$name, $label, $key, $hint]):
+                $inherited = !empty($sipTransports['inherited'][$key]);
+                $value = $sipTransports[$key];
+                if ($key === 'tcp_enabled' || $key === 'tls_enabled') {
+                    echo field_select($name, $label, ['1' => 'On', '0' => 'Off'], $value ? '1' : '0', [
+                        'attrs' => 'data-transport-toggle="' . ($key === 'tcp_enabled' ? 'sip_tcp_port' : 'sip_tls_port') . '"',
+                        'hint' => $inherited ? 'Inherited from system defaults.' : $hint,
+                    ]);
+                } else {
+                    echo field_text($name, $label, (string) $value, [
+                        'type' => 'number', 'min' => 1024, 'max' => 65535,
+                        'hint' => $inherited ? 'Inherited from system defaults.' : $hint,
+                    ]);
+                }
+            endforeach;
+            ?>
         </div>
-        <p class="hint mt-3 mb-0"><strong>Important:</strong> changing a transport or port requires an Asterisk restart. Custom ports also require matching firewall and phone provisioning changes. RTP 10000–20000 is excluded.</p>
+        <p class="hint mt-3 mb-0">These settings apply to <strong><?= e($sipTenant['name']) ?></strong> only. Global defaults are used for any value left unset. Ports require an Asterisk restart to rebind.</p>
     </div>
 </div>
+<?php elseif (empty($sipTenant)): ?>
+        <p class="hint mt-3 mb-0">Select a tenant (top-right switcher) to manage SIP transports.</p>
 <?php endif; ?>
 
     <div class="card" id="panel-branding">

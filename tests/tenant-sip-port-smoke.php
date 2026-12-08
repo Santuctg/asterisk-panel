@@ -76,15 +76,15 @@ $check(!str_contains($view, "field_text('sip_port'"), 'tenant form no longer exp
 $controller = file_get_contents(BASE_PATH . '/app/Controllers/TenantController.php');
 $check(!str_contains($controller, 'sipPorts'), 'tenant controller ignores per-tenant SIP ports');
 
-$check(!array_key_exists('tenant_sip_port.manage', App\Core\Auth::assignableAbilities()),
-    'the tenant SIP port role permission is gone');
+$check(array_key_exists('tenant_sip_port.manage', App\Core\Auth::assignableAbilities()),
+    'the tenant SIP port role permission exists');
 $settingsView = file_get_contents(BASE_PATH . '/themes/default/views/system/settings.php');
 $check(!str_contains($settingsView, 'tenant_sip_'),
     'tenant settings no longer expose per-tenant SIP ports');
 $systemController = file_get_contents(BASE_PATH . '/app/Controllers/SystemController.php');
-$check(!str_contains($systemController, 'tenant_sip_'), 'system controller no longer saves tenant SIP ports');
+$check(str_contains($systemController, 'sip_udp_port'), 'system controller saves tenant SIP transports');
 $rolesView = file_get_contents(BASE_PATH . '/themes/default/views/roles/index.php');
-$check(!str_contains($rolesView, 'tenant_sip_port.manage'), 'role editor no longer lists the permission');
+$check(str_contains($rolesView, 'tenant_sip_port.manage'), 'role editor lists the tenant SIP port permission');
 
 $appJs = file_get_contents(BASE_PATH . '/public/assets/js/app.js');
 $check(str_contains($appJs, 'data-transport-clear'), 'shared transport toggles still clear their port on submit');

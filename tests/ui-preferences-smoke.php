@@ -86,10 +86,10 @@ $checks = [
         && str_contains($appLayout, 'id="globalSearchResults"') && str_contains($css, '.global-search-results')
         && str_contains($appJs, 'No matching extensions, contacts, devices, trunks or settings'), 'panel header search returns tenant-scoped interactive results'],
     [!str_contains($settingsView, '<h2>Outbound caller ID</h2>') && !str_contains($settingsView, "field_text('outbound_cid_name'")
-        && str_contains($settingsView, "field_text('sip_tcp_port'") && str_contains($settingsView, "field_text('sip_tls_port'")
+        && str_contains($settingsView, "'sip_tcp_port'") && str_contains($settingsView, "'sip_tls_port'")
         && str_contains($routesView, "field_select('transport'"), 'settings remove outbound caller ID and expose TCP/TLS listeners plus per-trunk transport'],
-    [str_contains($settingsView, "field_select('sip_tcp_enabled', 'SIP TCP', ['1' => 'On', '0' => 'Off']")
-        && str_contains($settingsView, "field_select('sip_tls_enabled', 'SIP TLS', ['1' => 'On', '0' => 'Off']")
+    [str_contains($settingsView, "'sip_tcp_enabled'")
+        && str_contains($settingsView, "'sip_tls_enabled'")
         && str_contains($settingsView, 'data-transport-toggle="sip_tcp_port"')
         && str_contains($settingsView, 'data-transport-toggle="sip_tls_port"'), 'SIP TCP and TLS use explicit On and Off selectors bound to their ports'],
     [str_contains($appJs, "document.querySelectorAll('[data-transport-toggle]')")
