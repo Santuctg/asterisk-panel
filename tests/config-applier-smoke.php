@@ -20,8 +20,22 @@ App\Services\Asterisk\AsteriskInstance::ensureForTenant($b);
 $results = (new App\Services\Asterisk\ConfigApplier())->apply('settings');
 $check(isset($results['asterisk']) && count($results) === 1, 'apply targets the single shared instance');
 $check(!isset($results['asterisk@tenant_b'], $results['asterisk@tenant_c']), 'apply ignores per-tenant instances');
-$check($results['asterisk']['files'] !== [], 'the instance generates files');
 $check($results['asterisk']['online'] === false, 'unreachable AMI is reported instead of throwing');
+
+// Change detection: apply() may only report files whose content changed,
+// because a changed pjsip_port.conf forces an Asterisk restart (dropping
+// live calls). Delete one output to force a real change, then re-apply.
+$genDir = (new App\Services\Asterisk\ConfigGenerator(App\Services\Asterisk\AsteriskInstance::legacy()))->dir();
+@unlink($genDir . '/dialplan.conf');
+@unlink(BASE_PATH . '/storage/asterisk/dialplan.conf');
+$changed = (new App\Services\Asterisk\ConfigApplier())->apply('settings');
+$check(in_array('dialplan.conf', $changed['asterisk']['files'], true),
+    'a missing file is regenerated and reported as changed');
+$noop = (new App\Services\Asterisk\ConfigApplier())->apply('settings');
+$check($noop['asterisk']['files'] === [],
+    're-applying unchanged configuration reports no changed files');
+$check($noop['asterisk']['needsRestart'] === false,
+    'a no-op apply never requests an Asterisk restart');
 
 $routes = file_get_contents(BASE_PATH . '/app/Controllers/SystemController.php');
 $check(str_contains($routes, 'ConfigApplier'), 'the panel apply action uses the applier');

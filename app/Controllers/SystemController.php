@@ -242,7 +242,9 @@ final class SystemController extends BaseController
             $online = count(array_filter($results, static fn (array $r): bool => $r['online']));
             $restarts = array_filter($results, static fn (array $r): bool => !empty($r['needsRestart']));
             $restarted = array_filter($results, static fn (array $r): bool => !empty($r['restarted']));
-            $msg = 'Configuration applied to ' . count($results) . ' Asterisk instance(s) (' . $total . ' files, ' . $online . ' reloaded).';
+            $msg = $total === 0
+                ? 'No configuration changes - ' . count($results) . ' Asterisk instance(s) already up to date.'
+                : 'Configuration applied to ' . count($results) . ' Asterisk instance(s) (' . $total . ' file(s) changed, ' . $online . ' reloaded).';
             if ($restarted !== []) {
                 $msg .= ' SIP transports changed for: ' . implode(', ', array_keys($restarted)) . ' - instances restarted automatically.';
             } elseif ($restarts !== []) {

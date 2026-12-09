@@ -63,29 +63,40 @@ final class ConfigGenerator
         return $this->db->all("SELECT {$columns} FROM tenants ORDER BY id");
     }
 
-    /** Write every managed file, then return the list written. */
+    /**
+     * Write every managed file, then return the names whose content actually
+     * changed. Callers (notably the applier's restart decision) must only see
+     * real changes — reporting every rendered file would restart Asterisk on
+     * every apply and drop live calls.
+     */
     public function generateAll(): array
     {
-        $written = [];
+        $all = [
+            'pjsip_port.conf'       => $this->renderPjsipPort(),
+            'pjsip_endpoints.conf'  => $this->renderPjsipEndpoints(),
+            'pjsip_trunks.conf'     => $this->renderPjsipTrunks(),
+            'dialplan.conf'         => $this->renderDialplan(),
+            'voicemail.conf'        => $this->renderVoicemail(),
+            'queues.conf'           => $this->renderQueues(),
+            'parking.conf'          => $this->renderParking(),
+            'musiconhold.conf'      => $this->renderMusicOnHold(),
+            'confbridge.conf'       => $this->renderConfBridge(),
+        ];
 
-        $written['pjsip_port.conf']       = $this->renderPjsipPort();
-        $written['pjsip_endpoints.conf']  = $this->renderPjsipEndpoints();
-        $written['pjsip_trunks.conf']     = $this->renderPjsipTrunks();
-        $written['dialplan.conf']         = $this->renderDialplan();
-        $written['voicemail.conf']        = $this->renderVoicemail();
-        $written['queues.conf']           = $this->renderQueues();
-        $written['parking.conf']          = $this->renderParking();
-        $written['musiconhold.conf']      = $this->renderMusicOnHold();
-        $written['confbridge.conf']       = $this->renderConfBridge();
-
-        foreach ($written as $name => $content) {
-            $this->write($name, $content);
+        $changed = [];
+        foreach ($all as $name => $content) {
+            if ($this->write($name, $content)) {
+                $changed[] = $name;
+            }
         }
 
-        return array_keys($written);
+        return $changed;
     }
 
-    /** Generate only the files affected by a given feature (faster reload). */
+    /**
+     * Generate only the files affected by a given feature (faster reload);
+     * returns the ones whose content changed.
+     */
     public function generateFor(string $feature): array
     {
         if ($feature === 'tenant') {
@@ -116,38 +127,53 @@ final class ConfigGenerator
             return $this->generateAll();
         }
 
+        $changed = [];
         foreach ($files as $name => $content) {
-            $this->write($name, $content);
-        }
-
-        return array_keys($files);
-    }
-
-    private function write(string $name, string $content): void
-    {
-        $path = $this->dir . '/' . $name;
-
-        // Atomic-ish write to avoid Asterisk reading a half-written file.
-        $tmp   = $path . '.' . uniqid('', true) . '.tmp';
-        $ok    = false;
-
-        if (is_dir($this->dir) || @mkdir($this->dir, 0775, true)) {
-            if (@file_put_contents($tmp, $content) !== false) {
-                $ok = @rename($tmp, $path);
+            if ($this->write($name, $content)) {
+                $changed[] = $name;
             }
         }
 
-        if ($ok) {
-            return;
+        return $changed;
+    }
+
+    /**
+     * Write $name only when its content differs from what is on disk.
+     *
+     * @return bool true when the file was new or its content changed,
+     *              false when the existing file already matches.
+     */
+    private function write(string $name, string $content): bool
+    {
+        $dir = $this->dir;
+        if (!is_dir($dir) && !@mkdir($dir, 0775, true)) {
+            $dir = '';
+        }
+
+        if ($dir !== '') {
+            $path = $dir . '/' . $name;
+            if (is_file($path) && @file_get_contents($path) === $content) {
+                return false;
+            }
+            // Atomic-ish write to avoid Asterisk reading a half-written file.
+            $tmp = $path . '.' . uniqid('', true) . '.tmp';
+            if (@file_put_contents($tmp, $content) !== false && @rename($tmp, $path)) {
+                return true;
+            }
+            @unlink($tmp);
         }
 
         // Running on a dev box without write access to the conf dir:
         // mirror into storage/asterisk so the operator can inspect/diff.
-        @unlink($tmp);
         $fallback = BASE_PATH . '/storage/asterisk';
         @mkdir($fallback, 0775, true);
-        @file_put_contents($fallback . '/' . $name, $content);
+        $fpath = $fallback . '/' . $name;
+        if (is_file($fpath) && @file_get_contents($fpath) === $content) {
+            return false;
+        }
+        @file_put_contents($fpath, $content);
         Logger::warning('Wrote config to fallback location (no access to ' . $this->dir . ')', ['file' => $name]);
+        return true;
     }
 
     // -----------------------------------------------------------------

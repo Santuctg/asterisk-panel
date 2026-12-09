@@ -25,8 +25,8 @@ final class ConfigApplier
         $generator = new ConfigGenerator($instance);
         $files = $feature === 'all' ? $generator->generateAll() : $generator->generateFor($feature);
 
-        // PJSIP transports cannot rebind on reload: when the generated
-        // port files are part of this apply, the instance needs a restart.
+        // PJSIP transports cannot rebind on reload: when this apply actually
+        // changes the generated port file, the instance needs a restart.
         $needsRestart = in_array('pjsip_port.conf', $files, true);
 
         $online = false;

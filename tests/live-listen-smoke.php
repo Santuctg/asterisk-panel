@@ -169,6 +169,12 @@ $trunkCounts = App\Controllers\RouteController::trunkActiveCallCounts([
 ], [['id' => $trackedTrunk, 'host' => 'sip.example.test']]);
 $check(($trunkCounts[$trackedTrunk] ?? 0) === 2,
     'trunk page counts unique direct and shared-provider live calls');
+// generateFor() reports only files whose content actually changed, so clear
+// both outputs first to prove the settings feature regenerates them.
+@unlink($gen->dir() . '/pjsip_port.conf');
+@unlink($gen->dir() . '/dialplan.conf');
+@unlink(BASE_PATH . '/storage/asterisk/pjsip_port.conf');
+@unlink(BASE_PATH . '/storage/asterisk/dialplan.conf');
 $settingsFiles = $gen->generateFor('settings');
 $check(in_array('pjsip_port.conf', $settingsFiles, true) && in_array('dialplan.conf', $settingsFiles, true), 'system settings regenerate SIP and tenant dialplan configuration');
 $tracker = new App\Services\Asterisk\TrunkStatusTracker();
