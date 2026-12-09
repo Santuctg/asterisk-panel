@@ -503,11 +503,25 @@ final class SystemController extends BaseController
         if ($this->app->auth()->isSuperAdmin()) return $rows;
         $tenantId = $this->tenantId();
         if (!$tenantId) return [];
+        // In the single instance, queue sections (and therefore AMI queue
+        // names) are tenant-prefixed "{ctx}-{ext}" — mirror ConfigGenerator's
+        // contextName()/dialToken() sanitisation so live rows match again.
+        $prefix = '';
+        if ($table === 'queues') {
+            $tenant = $this->db()->one('SELECT context FROM tenants WHERE id = ? AND enabled = 1', [$tenantId]);
+            $context = $tenant ? preg_replace('/[^A-Za-z0-9_-]/', '_', (string) $tenant['context']) : '';
+            if ($context) $prefix = substr($context ?: 'invalid', 0, 80) . '-';
+        }
         $allowed = [];
         foreach ($this->db()->all('SELECT ' . implode(', ', $columns) . " FROM {$table} WHERE tenant_id = ? AND enabled = 1", [$tenantId]) as $item) {
             foreach ($columns as $column) {
                 $value = trim((string) ($item[$column] ?? ''));
-                if ($value !== '') $allowed[$value] = true;
+                if ($value === '') continue;
+                $allowed[$value] = true;
+                if ($prefix !== '') {
+                    $token = substr(preg_replace('/[^A-Za-z0-9*#+_.@-]/', '', $value) ?: 'invalid', 0, 120);
+                    $allowed[$prefix . $token] = true;
+                }
             }
         }
         return array_values(array_filter($rows, static fn (array $row): bool => isset($allowed[(string) ($row[$rowKey] ?? '')])));

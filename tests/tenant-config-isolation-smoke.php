@@ -29,25 +29,36 @@ $db->insert('queues', ['tenant_id' => $b, 'extension' => '600', 'name' => 'Suppo
 $db->insert('parking_lots', ['tenant_id' => $a, 'name' => 'ParkAlpha', 'extension' => '70', 'parked_range' => '701-750', 'return_extension' => '1001', 'enabled' => 1]);
 $db->insert('parking_lots', ['tenant_id' => $b, 'name' => 'ParkBravo', 'extension' => '70', 'parked_range' => '761-810', 'return_extension' => '2002', 'enabled' => 1]);
 
-App\Services\Asterisk\AsteriskInstance::ensureForTenant($a);
-$instance = App\Services\Asterisk\AsteriskInstance::forTenant($a);
-$gen = new App\Services\Asterisk\ConfigGenerator($instance);
+// Single instance: the generator renders every tenant, and isolation comes
+// from dialplan contexts + SIP realms, not from separate Asterisk processes.
+$gen = new App\Services\Asterisk\ConfigGenerator();
 
 $endpoints = $gen->renderPjsipEndpoints();
-$check(str_contains($endpoints, 'secret-alpha') && !str_contains($endpoints, 'secret-bravo') && !str_contains($endpoints, 'ExtBravo'),
-    'isolated endpoints contain only the instance tenant');
+$check(str_contains($endpoints, 'secret-alpha') && str_contains($endpoints, 'secret-bravo'),
+    'the shared config renders endpoints for every tenant');
+$check(str_contains($endpoints, '[1001@alpha.example.test]') && str_contains($endpoints, '[2002@bravo.example.test]'),
+    'each extension is realm-qualified so identical numbers stay apart');
+$check(str_contains($endpoints, "context = alpha\n") && str_contains($endpoints, "context = bravo\n"),
+    'each endpoint registers into its own tenant context');
+
 $trunks = $gen->renderPjsipTrunks();
-$check(str_contains($trunks, 'sip.alpha.test') && !str_contains($trunks, 'sip.bravo.test'),
-    'isolated trunks contain only the instance tenant');
+$check(str_contains($trunks, 'sip.alpha.test') && str_contains($trunks, 'sip.bravo.test'),
+    'the shared config renders every trunk');
+
 $dialplan = $gen->renderDialplan();
-$check(str_contains($dialplan, 'TENANT: Alpha') && !str_contains($dialplan, 'TENANT: Bravo') && !str_contains($dialplan, '[bravo]'),
-    'isolated dialplan contains only the instance tenant');
+$check(str_contains($dialplan, 'TENANT: Alpha') && str_contains($dialplan, 'TENANT: Bravo'),
+    'the dialplan contains a section for every tenant');
+$check(str_contains($dialplan, "[alpha]\n") && str_contains($dialplan, "[bravo]\n"),
+    'each tenant keeps its own dialplan context');
+$check(!preg_match('/^include => (alpha|bravo)$/m', $dialplan),
+    'no tenant context includes another tenant context');
+
 $voicemail = $gen->renderVoicemail();
-$check(str_contains($voicemail, 'MailAlpha') && !str_contains($voicemail, 'MailBravo'),
-    'isolated voicemail contains only the instance tenant');
+$check(str_contains($voicemail, 'MailAlpha') && str_contains($voicemail, 'MailBravo'),
+    'voicemail boxes for every tenant live in the shared config');
 $moh = $gen->renderMusicOnHold();
-$check(str_contains($moh, 'mohalpha') && !str_contains($moh, 'mohbravo'),
-    'isolated music-on-hold contains only the instance tenant');
+$check(str_contains($moh, 'mohalpha') && str_contains($moh, 'mohbravo'),
+    'music-on-hold classes for every tenant live in the shared config');
 $check(str_contains($moh, 'cache_classes = yes') && !str_contains($moh, 'cachemclasses'),
     'music-on-hold uses the option name Asterisk understands');
 $ports = $gen->renderPjsipPort();
@@ -55,7 +66,7 @@ $ports = $gen->renderPjsipPort();
 // ports (6070) must never appear in its files.
 $check(str_contains($ports, 'bind = 0.0.0.0:' . App\Services\Asterisk\SipPort::configured())
     && !str_contains($ports, 'bind = 0.0.0.0:6070'),
-    'isolated transports bind the global SIP UDP port, never a tenant web port');
+    'transports bind the global SIP UDP port, never a tenant web port');
 
 $shared = new App\Services\Asterisk\ConfigGenerator();
 $sharedEndpoints = $shared->renderPjsipEndpoints();
