@@ -63,7 +63,7 @@ $check(str_contains($installer, 'asterisk-panel-proxy') && str_contains($install
 $applier = file_get_contents(BASE_PATH . '/app/Services/Asterisk/ConfigApplier.php');
 $check(str_contains($applier, 'SipProxyManager'), 'apply-config regenerates proxy routes');
 $provisioning = file_get_contents(BASE_PATH . '/app/Services/ProvisioningService.php');
-$check(str_contains($provisioning, 'LISTEN_PORT'),
+$check(str_contains($provisioning, 'SipPort::configured'),
     'provisioning hands phones the global port');
 
 // Per-tenant SIP port fields are internal; the UI configures SIP globally.

@@ -340,7 +340,7 @@ final class FirewallController extends BaseController
         return match (true) {
             in_array($port, ['22', '2222'], true) => 'ssh',
             in_array($port, ['80', '443'], true) => 'web',
-            $port === (string) \App\Services\SipProxyManager::LISTEN_PORT() => 'sip',
+            $port === (string) \App\Services\Asterisk\SipPort::configured() => 'sip',
             str_contains($port, ':')
                 && (int) explode(':', $port)[0] === (int) \App\Core\Config::get('asterisk.rtp_start', 10000) => 'rtp',
             default => 'custom',

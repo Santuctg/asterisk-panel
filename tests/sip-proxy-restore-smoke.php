@@ -19,7 +19,7 @@ $check(method_exists('App\Services\SipProxyManager', 'LISTEN_PORT')
 $check(is_file(BASE_PATH . '/scripts/install-sip-proxy.sh'),
     'the proxy installer exists');
 $provisioning = file_get_contents(BASE_PATH . '/app/Services/ProvisioningService.php');
-$check(str_contains($provisioning, 'LISTEN_PORT'),
+$check(str_contains($provisioning, 'SipPort::configured'),
     'provisioning hands every phone the global port');
 $applier = file_get_contents(BASE_PATH . '/app/Services/Asterisk/ConfigApplier.php');
 $check(str_contains($applier, 'SipProxyManager'),
