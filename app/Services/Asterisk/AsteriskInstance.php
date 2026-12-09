@@ -58,16 +58,14 @@ final class AsteriskInstance
         ]);
     }
 
-    /** Create the instance row for a tenant when it does not exist yet. */
+    /** Repair a tenant's SIP port; instance rows no longer exist (single instance). */
     public static function ensureForTenant(int $tenantId): void
     {
         $db = App::getInstance()->db();
         $tenant = $db->one('SELECT context, sip_port FROM tenants WHERE id = ?', [$tenantId]);
         if (!$tenant) {
-            throw new \RuntimeException('Tenant not found for its Asterisk instance.');
+            throw new \RuntimeException('Tenant not found.');
         }
-        // Repair the port even when the instance row already exists: an
-        // instance can never share the main listener or run without one.
         $sipPort = (int) ($tenant['sip_port'] ?? 0);
         if ($sipPort <= 0 || in_array($sipPort, self::reservedSipPorts(), true) || !SipPort::valid((string) $sipPort)) {
             $db->update('tenants', $tenantId, [
@@ -75,26 +73,6 @@ final class AsteriskInstance
                 'updated_at' => date('Y-m-d H:i:s'),
             ]);
         }
-        if ((int) $db->scalar('SELECT COUNT(*) FROM asterisk_instances WHERE tenant_id = ?', [$tenantId]) > 0) {
-            return;
-        }
-        $context = preg_replace('/[^A-Za-z0-9_-]/', '_', (string) $tenant['context']) ?: 'tenant';
-        $rtpStart = 20000 + $tenantId * 2000;
-        $db->insert('asterisk_instances', [
-            'tenant_id'    => $tenantId,
-            'config_dir'   => '/etc/asterisk/tenants/' . $context . '/asterisk_panel',
-            'ami_host'     => '127.0.0.1',
-            'ami_port'     => self::DEFAULT_AMI_PORT + $tenantId,
-            'ami_user'     => 'asterisk-panel',
-            'ami_secret'   => bin2hex(random_bytes(16)),
-            'http_port'    => self::DEFAULT_HTTP_PORT + $tenantId,
-            'rtp_start'    => $rtpStart,
-            'rtp_end'      => $rtpStart + 1999,
-            'service_name' => 'asterisk@' . $context,
-            'legacy'       => 0,
-            'enabled'      => 1,
-            'created_at'   => date('Y-m-d H:i:s'),
-        ]);
     }
 
     public function id(): int
