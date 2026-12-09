@@ -59,9 +59,9 @@ $check(str_contains($installer, 'kamailio') && str_contains($installer, '/etc/ka
 $check(str_contains($installer, 'asterisk-panel-proxy') && str_contains($installer, 'sudoers'),
     'the installer creates a scoped reload helper');
 
-// Apply-config and provisioning use the shared proxy port for phones.
+// Apply-config no longer regenerates proxy routes; provisioning still hands phones the global port.
 $applier = file_get_contents(BASE_PATH . '/app/Services/Asterisk/ConfigApplier.php');
-$check(str_contains($applier, 'SipProxyManager'), 'apply-config regenerates proxy routes');
+$check(!str_contains($applier, 'SipProxyManager'), 'apply-config no longer regenerates proxy routes');
 $provisioning = file_get_contents(BASE_PATH . '/app/Services/ProvisioningService.php');
 $check(str_contains($provisioning, 'SipPort::configured'),
     'provisioning hands phones the global port');

@@ -18,12 +18,17 @@ $db->insert('tenants', ['name' => 'C', 'context' => 'tenant_c', 'enabled' => 0])
 App\Services\Asterisk\AsteriskInstance::ensureForTenant($b);
 
 $results = (new App\Services\Asterisk\ConfigApplier())->apply('settings');
-$check(isset($results['asterisk'], $results['asterisk@tenant_b']), 'apply covers the legacy and the tenant instance');
-$check(!isset($results['asterisk@tenant_c']), 'apply skips disabled tenants');
-$check($results['asterisk']['files'] !== [] && $results['asterisk@tenant_b']['files'] !== [], 'both instances generate files');
-$check($results['asterisk']['online'] === false && $results['asterisk@tenant_b']['online'] === false, 'unreachable AMI is reported instead of throwing');
+$check(isset($results['asterisk']) && count($results) === 1, 'apply targets the single shared instance');
+$check(!isset($results['asterisk@tenant_b'], $results['asterisk@tenant_c']), 'apply ignores per-tenant instances');
+$check($results['asterisk']['files'] !== [], 'the instance generates files');
+$check($results['asterisk']['online'] === false, 'unreachable AMI is reported instead of throwing');
 
 $routes = file_get_contents(BASE_PATH . '/app/Controllers/SystemController.php');
-$check(str_contains($routes, 'ConfigApplier'), 'the panel apply action uses the per-instance applier');
+$check(str_contains($routes, 'ConfigApplier'), 'the panel apply action uses the applier');
+
+$check(!str_contains(file_get_contents(__DIR__ . '/../app/Services/Asterisk/ConfigApplier.php'), 'kamailio'),
+    'ConfigApplier has no Kamailio references');
+$check(!str_contains(file_get_contents(__DIR__ . '/../app/Services/Asterisk/ConfigApplier.php'), 'SipProxyManager'),
+    'ConfigApplier has no SipProxyManager references');
 
 echo "Config applier smoke checks passed.\n";
