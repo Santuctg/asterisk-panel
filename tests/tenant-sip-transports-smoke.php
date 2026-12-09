@@ -42,7 +42,7 @@ $check(App\Services\Asterisk\SipPort::forTenant($other)['udp_port'] === 5060,
 $check(array_key_exists('tenant_sip_port.manage', App\Core\Auth::assignableAbilities()),
     'the tenant SIP port permission is back');
 $view = file_get_contents(BASE_PATH . '/themes/default/views/system/settings.php');
-$check(str_contains($view, 'SIP transports') && str_contains($view, 'SipProxyManager::LISTEN_PORT'),
+$check(str_contains($view, 'SIP transports') && str_contains($view, 'SipPort::configured'),
     'the SIP transports card shows the fixed global phone port');
 $controller = file_get_contents(BASE_PATH . '/app/Controllers/SystemController.php');
 $check(str_contains($controller, 'SIP transports are global'),

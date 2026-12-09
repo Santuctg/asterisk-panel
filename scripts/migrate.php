@@ -33,7 +33,7 @@ foreach ([
 $ensureTable('firewall_rules');
 if ((int) $db->scalar('SELECT COUNT(*) FROM firewall_rules') === 0) {
     $rtpPort = \App\Core\Config::get('asterisk.rtp_start', 10000) . ':' . \App\Core\Config::get('asterisk.rtp_end', 20000);
-    $sipPort = (string) \App\Services\SipProxyManager::LISTEN_PORT();
+    $sipPort = (string) \App\Services\Asterisk\SipPort::configured();
     foreach ([
         ['ssh', 'allow', 'tcp', '22', '', 'SSH standard port'],
         ['ssh', 'allow', 'tcp', '2222', '', 'SSH panel port'],

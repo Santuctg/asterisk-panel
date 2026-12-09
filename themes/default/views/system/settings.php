@@ -25,7 +25,7 @@ $s = static fn (string $k, string $d = '') => $settings[$k] ?? $d;
     <div class="card-head"><h2>SIP transports</h2></div>
     <div class="card-body">
         <div class="form-grid">
-            <?php echo field_text('sip_udp_port', 'SIP UDP port (phones)', (string) \App\Services\SipProxyManager::LISTEN_PORT(), [
+            <?php echo field_text('sip_udp_port', 'SIP UDP port (phones)', (string) \App\Services\Asterisk\SipPort::configured(), [
                 'type' => 'number', 'min' => 1024, 'max' => 65535,
                 'hint' => 'Every phone from every tenant registers on this port; the SIP proxy routes each by tenant domain.',
             ]); ?>

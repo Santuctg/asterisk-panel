@@ -20,10 +20,10 @@ $check(str_contains($view, "field_text('sip_udp_port', 'SIP UDP port (phones)'")
 $check(!str_contains($view, "field_text('sip_udp_port', ''"),
     'the UDP port field is not nested in a second field div');
 
-// 2. Kamailio listens ONLY on the web-set global port.
+// 2. Every phone registers on the single global port; stale tenant ports are ignored.
 $db->insert('tenants', ['name' => 'Stale', 'context' => 'stale', 'domain' => 'stale.example.com', 'sip_port' => 6060, 'enabled' => 1]);
-$check(App\Services\SipProxyManager::proxyPorts() === [5060],
-    'the proxy listens only on the global port (stale tenant ports ignored)');
+$check(App\Services\Asterisk\SipPort::configured() === 5060,
+    'the single instance listens only on the global port (stale tenant ports ignored)');
 
 // 3. Apply restarts instances automatically via a restricted helper.
 $check(is_file(BASE_PATH . '/scripts/asterisk-restart-helper.sh'),

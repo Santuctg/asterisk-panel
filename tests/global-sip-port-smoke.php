@@ -15,9 +15,8 @@ $check = static function (bool $ok, string $label): void {
 // One global phone port; no per-tenant web ports anywhere.
 $check(\App\Services\Asterisk\SipPort::configured() === 5060 || \App\Services\Asterisk\SipPort::configured() >= 1024,
     'SipPort::configured returns a valid port');
-$check(method_exists('App\Services\SipProxyManager', 'proxyPorts')
-    && App\Services\SipProxyManager::proxyPorts() === [5060],
-    'the proxy listens only on the global port');
+$check(\App\Services\Asterisk\SipPort::configured() === 5060,
+    'the single Asterisk instance listens only on the global port (5060)');
 $provisioning = file_get_contents(BASE_PATH . '/app/Services/ProvisioningService.php');
 $check(str_contains($provisioning, 'SipPort::configured()') && !str_contains($provisioning, 'tenantPort'),
     'provisioning hands every phone the global port');
@@ -30,8 +29,5 @@ $check(substr_count($systemController, "'sip_udp_port'") <= 2
     && !str_contains($systemController, "UPDATE tenants SET sip_port"),
     'the controller no longer saves a per-tenant UDP port');
 $db = $app->db();
-// Internal ports remain derived from tenant id, skipping the single proxy port.
-$check(App\Services\SipProxyManager::internalPort(1) === 5071,
-    'internal ports stay derived (5070 + id)');
 
 echo "Global SIP port smoke checks passed.\n";
