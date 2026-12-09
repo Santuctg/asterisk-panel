@@ -7,7 +7,7 @@ define('BASE_PATH', dirname(__DIR__));
 
 $config = require BASE_PATH . '/resources/config/app.php';
 $actual = (string) ($config['version'] ?? '');
-$expected = '2.0.3';
+$expected = '2.0.4';
 
 if ($actual !== $expected) {
     throw new RuntimeException("FAIL: application version is {$actual}; expected {$expected}");

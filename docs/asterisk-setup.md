@@ -384,6 +384,13 @@ Asterisk writes `/var/log/asterisk/cdr-csv/Master.csv`. Import it on a cron:
 The importer appends only rows it has not seen before (keyed on `uniqueid`).
 Remember to set the tenant mapping — see the script header.
 
+Expired call recordings are removed daily according to each tenant's
+"Keep recordings for" setting (Settings → Automatic call recording):
+
+```cron
+15 3 * * * /usr/bin/php /opt/asterisk-panel/scripts/recording-retention.php
+```
+
 ---
 
 ## 7. Multi-tenancy model
