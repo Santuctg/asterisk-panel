@@ -34,7 +34,7 @@ final class AmiClient
 
     public function __construct(?AsteriskInstance $instance = null)
     {
-        $this->instance = $instance ?? AsteriskInstance::forTenant(function_exists('tenant_id') ? tenant_id() : null);
+        $this->instance = $instance ?? AsteriskInstance::legacy();
         $ami = $this->instance->ami();
         $this->host    = $ami['host'];
         $this->port    = $ami['port'];

@@ -66,4 +66,8 @@ $check((int) $db->scalar('SELECT sip_port FROM tenants WHERE id = ?', [$b]) !== 
     && (int) $db->scalar('SELECT sip_port FROM tenants WHERE id = ?', [$b]) !== 5061,
     're-provisioning moves an instance off the standard SIP ports');
 
+// AmiClient must always target the single legacy instance, never a tenant one.
+$client = new \App\Services\Asterisk\AmiClient();
+$check($client->instance()->isLegacy(), 'AmiClient always uses legacy instance');
+
 echo "Asterisk instance smoke checks passed.\n";
