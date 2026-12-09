@@ -95,3 +95,41 @@ file_put_contents($dir . '/keep-forever.wav', 'x'); // recreate on B's surviving
 $second = recording_retention_main();
 $check($second === 0 && is_file($dir . '/keep-forever.wav'),
     'no effective retention setting keeps every recording');
+
+$view = file_get_contents(BASE_PATH . '/themes/default/views/system/settings.php');
+$check(str_contains($view, "field_select('recording_retention_days'"), 'settings form exposes the retention field');
+$check(str_contains($view, "'' => 'Keep forever'"), 'retention field offers keep forever as the default');
+foreach (array_slice(\App\Services\RecordingRetention::ALLOWED_DAYS, 1) as $days) {
+    $check(str_contains($view, "'{$days}' => '{$days} days'"), "retention field offers {$days} days");
+}
+
+// The Task-1 '45' fixture row must go first, or "never reaches storage"
+// would count that row instead of anything saveSettings writes.
+$db->run('DELETE FROM settings WHERE `key` = ? AND value = ?',
+    [\App\Services\RecordingRetention::SETTING_KEY, '45']);
+
+$sys = new App\Controllers\SystemController();
+$rejected = $sys->saveSettings(new App\Core\Request('POST', '/system/settings', [], [
+    'panel_name' => 'Smoke Panel', 'recording_retention_days' => '45',
+]));
+$check(($rejected->headers()['Location'] ?? '') === '/system/settings',
+    'invalid retention value is rejected with a redirect');
+$check((int) $db->scalar('SELECT COUNT(*) FROM settings WHERE `key` = ? AND value = ?',
+        [\App\Services\RecordingRetention::SETTING_KEY, '45']) === 0,
+    'rejected retention value never reaches storage');
+
+// Tenant A still carries its own '30' row from Task 1 — drop it, so the
+// final assertion proves saveSettings writes the value (not the fixture).
+// The newest global row is the Task-3 sweep's keep-forever (''), so the
+// baseline is null until a real value is saved.
+$db->run('DELETE FROM settings WHERE `key` = ? AND tenant_id = ?',
+    [\App\Services\RecordingRetention::SETTING_KEY, $ta]);
+$check(\App\Services\RecordingRetention::daysFor($db, $ta) === null,
+    'tenant A falls back to the keep-forever global default once its own row is removed');
+$sys->saveSettings(new App\Core\Request('POST', '/system/settings', [], [
+    'panel_name' => 'Smoke Panel', 'recording_retention_days' => '30',
+]));
+$check(\App\Services\RecordingRetention::daysFor($db, $ta) === 30
+    && (int) $db->scalar('SELECT COUNT(*) FROM settings WHERE `key` = ? AND tenant_id = ?',
+        [\App\Services\RecordingRetention::SETTING_KEY, $ta]) === 1,
+    'valid retention value is saved for the active tenant');

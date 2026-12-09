@@ -312,6 +312,11 @@ final class SystemController extends BaseController
             Flash::error('The selected recording start mode is invalid.');
             return Response::redirect('/system/settings');
         }
+        $retention = $request->str(\App\Services\RecordingRetention::SETTING_KEY, '');
+        if (!in_array($retention, \App\Services\RecordingRetention::ALLOWED_DAYS, true)) {
+            Flash::error('The selected recording retention period is invalid.');
+            return Response::redirect('/system/settings');
+        }
         $timezone = $request->str('timezone', 'UTC');
         if (!\is_valid_timezone($timezone)) {
             Flash::error('The selected timezone is invalid.');
@@ -354,7 +359,8 @@ final class SystemController extends BaseController
 
         $keys = ['panel_name', 'company_name', 'company_email', 'company_phone',
                   'voicemail_email_subject', 'voicemail_email_body',
-                   'provision_base_url', 'time_format', 'recording_mode', 'recording_start'];
+                   'provision_base_url', 'time_format', 'recording_mode', 'recording_start',
+                   \App\Services\RecordingRetention::SETTING_KEY];
 
         foreach ($keys as $key) {
             $value = $request->str($key);

@@ -133,6 +133,14 @@ $s = static fn (string $k, string $d = '') => $settings[$k] ?? $d;
                     'span' => true,
                     'hint' => 'After answer starts when the inbound agent or outbound remote party joins the call.',
                 ]); ?>
+                <?php echo field_select('recording_retention_days', 'Keep recordings for', [
+                    '' => 'Keep forever',
+                    '7' => '7 days', '15' => '15 days', '30' => '30 days', '60' => '60 days',
+                    '90' => '90 days', '180' => '180 days', '365' => '365 days',
+                ], $s(\App\Services\RecordingRetention::SETTING_KEY, ''), [
+                    'span' => true,
+                    'hint' => 'Expired recording files are deleted by the daily cleanup. Call history rows are kept.',
+                ]); ?>
             </div>
             <p class="hint mb-0">Call recording laws vary. Enable this only after confirming consent, disclosure and retention requirements for every location involved.</p>
         </div>
