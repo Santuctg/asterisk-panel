@@ -22,15 +22,9 @@ abstract class BaseController
     public function __construct()
     {
         $this->app = App::getInstance();
-        try {
-            $tenantId = (int) (\tenant_id() ?? 0);
-            if ($tenantId > 0) {
-                $timezone = $this->app->db()->scalar('SELECT timezone FROM tenants WHERE id = ?', [$tenantId]);
-                date_default_timezone_set(\normalize_timezone(is_string($timezone) ? $timezone : null, (string) config('app.timezone', 'UTC')));
-            }
-        } catch (\Throwable) {
-            // Bootstrap, migrations and isolated tests may construct a controller before tenant tables exist.
-        }
+        // The helper swallows failures: bootstrap, migrations and isolated
+        // tests may construct a controller before tenant tables exist.
+        \apply_tenant_timezone();
     }
 
     protected function db(): \App\Core\Database

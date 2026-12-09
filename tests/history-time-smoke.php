@@ -64,4 +64,17 @@ if (!str_contains($css, '.topbar-clock') || !preg_match('/\.topbar-clock[^}]*opa
     throw new RuntimeException('Topbar clock is not styled at 30% visibility.');
 }
 
+// Error pages render outside the controller layer: they must still apply
+// the active tenant timezone or the topbar clock shows UTC (bootstrap default).
+date_default_timezone_set('UTC');
+apply_tenant_timezone();
+if (date_default_timezone_get() !== 'Asia/Dhaka') {
+    throw new RuntimeException('Tenant timezone was not applied outside controllers: ' . date_default_timezone_get());
+}
+$routerSrc = file_get_contents(BASE_PATH . '/app/Core/Router.php');
+if (!str_contains($routerSrc, 'apply_tenant_timezone()')) {
+    throw new RuntimeException('404 rendering does not apply the active tenant timezone.');
+}
+date_default_timezone_set('Asia/Dhaka');
+
 echo "History time and topbar clock smoke checks passed.\n";

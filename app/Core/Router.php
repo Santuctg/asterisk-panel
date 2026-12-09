@@ -137,6 +137,10 @@ final class Router
             return Response::json(['error' => 'Not found'], 404);
         }
 
+        // Error pages bypass the controller layer, so apply the active
+        // tenant timezone here or the topbar clock renders in UTC.
+        \apply_tenant_timezone();
+
         return Response::html(
             View::getInstance()->render('errors/404', ['path' => $request->path]),
             404

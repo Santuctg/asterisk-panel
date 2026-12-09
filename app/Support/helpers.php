@@ -345,6 +345,34 @@ if (!function_exists('normalize_timezone')) {
     }
 }
 
+if (!function_exists('apply_tenant_timezone')) {
+    /**
+     * Set PHP's default timezone to the active tenant's timezone (falling
+     * back to the app timezone). Controllers call this on construction and
+     * error pages call it before rendering, so the topbar clock never falls
+     * back to the bootstrap UTC default.
+     */
+    function apply_tenant_timezone(): void
+    {
+        try {
+            $tenantId = (int) (tenant_id() ?? 0);
+            if ($tenantId > 0) {
+                $timezone = App::getInstance()->db()->scalar(
+                    'SELECT timezone FROM tenants WHERE id = ?',
+                    [$tenantId]
+                );
+                date_default_timezone_set(normalize_timezone(
+                    is_string($timezone) ? $timezone : null,
+                    (string) config('app.timezone', 'UTC')
+                ));
+            }
+        } catch (Throwable) {
+            // Bootstrap, migrations, error pages and isolated tests may run
+            // before tenant tables exist.
+        }
+    }
+}
+
 if (!function_exists('random_secret')) {
     function random_secret(int $length = 12): string
     {
