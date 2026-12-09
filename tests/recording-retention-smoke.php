@@ -32,3 +32,18 @@ $check(\App\Services\RecordingRetention::daysFor($db, $tc) === null, 'stored val
 $check(\App\Services\RecordingRetention::ALLOWED_DAYS === ['', '7', '15', '30', '60', '90', '180', '365'],
     'allow-list matches the spec exactly');
 $check(\App\Services\RecordingRetention::SETTING_KEY === 'recording_retention_days', 'setting key matches the spec');
+
+$dir = rtrim((string) getenv('ASTERISK_RECORDING_DIR'), '/');
+$cands = App\Services\RecordingFiles::candidates('recording:abc-123');
+$check(count($cands) === 2
+    && $cands[0] === ['filename' => 'abc-123.ogg', 'path' => $dir . '/abc-123.ogg', 'mime' => 'audio/ogg', 'format' => 'OPUS']
+    && $cands[1]['path'] === $dir . '/abc-123.wav',
+    'bare markers resolve to ogg+wav inside the configured recording dir');
+$check(count(App\Services\RecordingFiles::candidates('recording:abc.wav')) === 1
+    && str_ends_with(App\Services\RecordingFiles::candidates('recording:abc.wav')[0]['path'], '/abc.wav'),
+    'explicit .wav markers resolve to a single candidate');
+$check(App\Services\RecordingFiles::candidates('recording:../evil') === []
+    && App\Services\RecordingFiles::candidates('recording:') === []
+    && App\Services\RecordingFiles::candidates('recording:a/b') === []
+    && App\Services\RecordingFiles::candidates('other:marker') === [],
+    'traversal, empty and foreign markers are rejected');

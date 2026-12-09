@@ -8,6 +8,7 @@ use App\Core\Request;
 use App\Core\Response;
 use App\Core\Config;
 use App\Core\Flash;
+use App\Services\RecordingFiles;
 
 /**
  * Call detail records. Reads from the `cdr` table populated by Asterisk's
@@ -220,24 +221,6 @@ final class CdrController extends BaseController
     /** @return array<int,array{filename:string,path:string,mime:string,format:string}> */
     private function recordingCandidates(string $userfield): array
     {
-        if (!str_starts_with($userfield, 'recording:')) { return []; }
-        $marker = substr($userfield, strlen('recording:'));
-        if ($marker === '' || $marker !== basename($marker) || str_contains($marker, '..')) { return []; }
-
-        if (preg_match('/^[A-Za-z0-9_.-]+\.wav$/D', $marker)) {
-            $files = [[$marker, 'audio/wav', 'WAV']];
-        } elseif (preg_match('/^[A-Za-z0-9][A-Za-z0-9_.-]{0,240}$/D', $marker)) {
-            $files = [[$marker . '.ogg', 'audio/ogg', 'OPUS'], [$marker . '.wav', 'audio/wav', 'WAV']];
-        } else {
-            return [];
-        }
-
-        $dir = rtrim((string) Config::get('asterisk.recording_dir', '/var/spool/asterisk/monitor/asterisk-panel'), '/\\');
-        return array_map(static fn (array $file): array => [
-            'filename' => $file[0],
-            'path' => $dir . DIRECTORY_SEPARATOR . $file[0],
-            'mime' => $file[1],
-            'format' => $file[2],
-        ], $files);
+        return RecordingFiles::candidates($userfield);
     }
 }
