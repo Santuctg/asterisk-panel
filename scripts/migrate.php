@@ -22,10 +22,14 @@ foreach ([
     'roles', 'tenant_login_bans', 'cdr', 'cdr_import_log', 'trunk_status_history',
     'extension_status_history', 'server_stats_history', 'announcements',
     'outbound_route_schedules', 'audit_log', 'webphone_login_throttles', 'settings', 'contacts',
-    'asterisk_instances', 'firewall_zones', 'firewall_rules',
+    'firewall_zones', 'firewall_rules',
 ] as $table) {
     $ensureTable($table);
 }
+
+// Per-tenant Asterisk instances are gone: everything runs in the single
+// legacy instance, so the tracking table is dropped outright.
+$pdo->exec('DROP TABLE IF EXISTS asterisk_instances');
 
 // The declarative firewall config starts from the ports this panel needs.
 // Seeded once; from then on the Rules table on System -> Firewall is the
