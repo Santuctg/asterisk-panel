@@ -20,8 +20,9 @@ use App\Services\RecordingFiles;
 use App\Services\RecordingRetention;
 
 /**
- * One sweep over every enabled tenant. Prints one summary line per
- * tenant with a retention setting, then an overall total.
+ * One sweep over every tenant — disabled tenants are included, their
+ * recordings should expire too. Prints one summary line per tenant with
+ * a retention setting, then an overall total.
  *
  * @return int exit status (0 = success)
  */
@@ -29,27 +30,40 @@ function recording_retention_main(): int
 {
     $db = App\Core\App::getInstance()->db();
     $dir = rtrim((string) config('asterisk.recording_dir', '/var/spool/asterisk/monitor/asterisk-panel'), '/');
-    if (!is_dir($dir)) { mkdir($dir, 0777, true); }
 
     $total = 0;
-    foreach ($db->all('SELECT id, name FROM tenants WHERE enabled = 1 ORDER BY id') as $tenant) {
+    foreach ($db->all('SELECT id, name FROM tenants ORDER BY id') as $tenant) {
         $tid = (int) $tenant['id'];
         $days = RecordingRetention::daysFor($db, $tid);
         if ($days === null) { continue; }   // keep forever
 
-        // Cutoff in the CDR timezone (UTC), never the PHP default tz.
-        $cutoff = gmdate('Y-m-d H:i:s', time() - $days * 86400);
-        $deleted = $missing = 0;
-        foreach ($db->all('SELECT calldate, userfield FROM cdr WHERE tenant_id = ? AND userfield IS NOT NULL', [$tid]) as $row) {
-            if ((string) ($row['calldate'] ?? '') >= $cutoff) { continue; }
-            foreach (RecordingFiles::candidates((string) ($row['userfield'] ?? '')) as $file) {
-                if (is_file($file['path'])) {
-                    if (@unlink($file['path'])) { $deleted++; } else { $missing++; }
-                } else { $missing++; }
+        try {
+            // Cutoff in the CDR storage timezone — never PHP's default tz.
+            $cutoff = (new \DateTimeImmutable('now', new \DateTimeZone((string) config('asterisk.cdr_timezone', 'UTC'))))
+                ->modify("-{$days} days")->format('Y-m-d H:i:s');
+            $deleted = $missing = 0;
+            // SQL-side age/marker filters keep the scan bounded; PHP then fails
+            // safe on rows without a well-formed timestamp (keep the file).
+            $rows = $db->all(
+                "SELECT calldate, userfield FROM cdr
+                  WHERE tenant_id = ? AND calldate <> '' AND calldate < ?
+                    AND userfield LIKE 'recording:%'",
+                [$tid, $cutoff]
+            );
+            foreach ($rows as $row) {
+                if (!preg_match('/^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}$/', (string) ($row['calldate'] ?? ''))) { continue; }
+                foreach (RecordingFiles::candidates((string) ($row['userfield'] ?? '')) as $file) {
+                    if (is_file($file['path'])) {
+                        if (@unlink($file['path'])) { $deleted++; } else { $missing++; }
+                    } else { $missing++; }
+                }
             }
+            $total += $deleted;
+            echo "retention: tenant {$tid} ({$tenant['name']}): {$deleted} recording(s) deleted, {$missing} already gone\n";
+        } catch (\Throwable $e) {
+            // One tenant must never abort the sweep for the others.
+            fwrite(STDERR, "retention: tenant {$tid} ({$tenant['name']}): failed: {$e->getMessage()}\n");
         }
-        $total += $deleted;
-        echo "retention: tenant {$tid} ({$tenant['name']}): {$deleted} recording(s) deleted, {$missing} already gone\n";
     }
     echo "retention: done, {$total} recording(s) deleted\n";
     return 0;

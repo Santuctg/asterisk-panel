@@ -52,11 +52,15 @@ require BASE_PATH . '/scripts/recording-retention.php';   // defines the functio
 
 $dir = rtrim((string) getenv('ASTERISK_RECORDING_DIR'), '/');
 if (!is_dir($dir)) { mkdir($dir, 0777, true); } // fixture dir for the recording files
-$canary = dirname($dir) . '/canary-' . basename($dir) . '.wav';
+// I-7: the hostile marker's naive-concat target lives in the parent dir —
+// if candidates() ever stopped basename-joining, these are the files it
+// would delete, so they must survive every sweep.
+$evilStem = 'evil-' . basename($dir);
+$evil = [dirname($dir) . '/' . $evilStem . '.wav', dirname($dir) . '/' . $evilStem . '.ogg'];
 foreach (['old-a.wav', 'old-a.ogg', 'new-a.wav', 'old-c.wav', 'keep-forever.wav'] as $f) {
     file_put_contents($dir . '/' . $f, 'x');
 }
-file_put_contents($canary, 'x');
+foreach ($evil as $f) { file_put_contents($f, 'x'); }
 
 $set(null, '7');   // global 7 days (tenant A keeps its '30' row from Task 1)
 $old    = gmdate('Y-m-d H:i:s', time() - 40 * 86400);
@@ -69,7 +73,7 @@ $addCdr = static function (int $tid, string $calldate, string $marker) use ($db)
 $addCdr($ta, $old,    'recording:old-a');
 $addCdr($ta, $recent, 'recording:new-a');
 $addCdr($ta, $old,    'recording:ghost');        // marker with no file on disk
-$addCdr($ta, $old,    'recording:../evil');      // hostile marker
+$addCdr($ta, $old,    'recording:../' . $evilStem); // hostile marker
 $addCdr($tc, $ten,    'recording:old-c');        // 10 days > global 7
 $tb = $db->insert('tenants', ['name' => 'B', 'context' => 'ctx_b', 'enabled' => 1]);
 $addCdr($tb, $old,    'recording:keep-forever'); // inherits global 7 in sweep 1
@@ -84,7 +88,8 @@ $check(!is_file($dir . '/old-a.wav') && !is_file($dir . '/old-a.ogg'),
 $check(is_file($dir . '/new-a.wav'), 'recording inside the retention window is kept');
 $check(!is_file($dir . '/old-c.wav'), 'tenant without its own row expires recordings by the global default');
 $check(!is_file($dir . '/keep-forever.wav'), 'tenant inheriting the global default expires its old recording');
-$check(is_file($canary), 'hostile marker cannot delete files outside the recording dir');
+$check(is_file($evil[0]) && is_file($evil[1]),
+    'hostile marker cannot delete files outside the recording dir');
 $check((int) $db->scalar('SELECT COUNT(*) FROM cdr') === 6, 'call history rows are never deleted');
 $check((int) $db->scalar("SELECT COUNT(*) FROM cdr WHERE userfield = 'recording:ghost'") === 1,
     'expired marker with a missing file is tolerated');
@@ -133,3 +138,51 @@ $check(\App\Services\RecordingRetention::daysFor($db, $ta) === 30
     && (int) $db->scalar('SELECT COUNT(*) FROM settings WHERE `key` = ? AND tenant_id = ?',
         [\App\Services\RecordingRetention::SETTING_KEY, $ta]) === 1,
     'valid retention value is saved for the active tenant');
+
+// ---- Final-review fix pass: sweep scope, timezone, fail-safety, containment ----
+
+// C-1: disabled tenants are in scope — spec: "Disabled tenants are included,
+// their recordings should expire too."
+$td = $db->insert('tenants', ['name' => 'D', 'context' => 'ctx_d', 'enabled' => 0]);
+$set($td, '7');
+file_put_contents($dir . '/old-d.wav', 'x');
+$db->insert('cdr', ['tenant_id' => $td, 'calldate' => gmdate('Y-m-d H:i:s', time() - 40 * 86400),
+    'src' => '100', 'dst' => '200', 'disposition' => 'ANSWERED', 'billsec' => 30,
+    'userfield' => 'recording:old-d']);
+
+// I-3: cutoff must honor asterisk.cdr_timezone (plan: DateTimeImmutable +
+// config). Kiritimati is UTC+14: this boundary row is 12h inside the window
+// by the UTC clock but past it by the configured timezone — only a
+// config-aware cutoff deletes it.
+\App\Core\Config::set('asterisk.cdr_timezone', 'Pacific/Kiritimati');
+file_put_contents($dir . '/boundary-a.wav', 'x');
+$db->insert('cdr', ['tenant_id' => $ta, 'calldate' => gmdate('Y-m-d H:i:s', time() - 30 * 86400 + 12 * 3600),
+    'src' => '100', 'dst' => '200', 'disposition' => 'ANSWERED', 'billsec' => 30,
+    'userfield' => 'recording:boundary-a']);
+
+// I-5: a row without a usable calldate must fail safe (kept), never expire.
+file_put_contents($dir . '/no-date.wav', 'x');
+$db->insert('cdr', ['tenant_id' => $ta, 'calldate' => '',
+    'src' => '100', 'dst' => '200', 'disposition' => 'ANSWERED', 'billsec' => 30,
+    'userfield' => 'recording:no-date']);
+
+$third = recording_retention_main();
+\App\Core\Config::set('asterisk.cdr_timezone', 'UTC');
+$check($third === 0, 'third sweep exits successfully');
+$check(!is_file($dir . '/old-d.wav'), 'disabled tenant recordings expire like any other');
+$check(!is_file($dir . '/boundary-a.wav'), 'cutoff follows asterisk.cdr_timezone, not PHP time');
+$check(is_file($dir . '/no-date.wav'), 'row without a usable calldate keeps its recording');
+
+// I-6: a deletion pass must never create the recording dir.
+$missing = $dir . '/never-created';
+if (is_dir($missing)) { rmdir($missing); }
+\App\Core\Config::set('asterisk.recording_dir', $missing);
+$fourth = recording_retention_main();
+\App\Core\Config::set('asterisk.recording_dir', $dir);
+$check($fourth === 0 && !is_dir($missing), 'sweep never creates a missing recording dir');
+
+// I-2: one tenant's failure must never abort the sweep (plan: per-tenant
+// try/catch → STDERR + continue).
+$db->exec('DROP TABLE cdr');
+$fifth = recording_retention_main();
+$check($fifth === 0, 'one tenant failure never aborts the sweep');
