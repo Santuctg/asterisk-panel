@@ -323,9 +323,9 @@ final class SystemController extends BaseController
         date_default_timezone_set($timezone);
         // SIP transports are global: one phone port for every tenant, and the
         // TCP/TLS transports apply system-wide. Changing the phone port takes
-        // effect on Apply config (Kamailio + instances restart).
+        // effect on Apply config (single Asterisk instance restart).
         if ($this->app->auth()->isSuperAdmin()) {
-            $sipPort = $request->str('sip_udp_port', (string) \App\Services\SipProxyManager::LISTEN_PORT());
+            $sipPort = $request->str('sip_udp_port', (string) SipPort::configured());
             $tcpPort = $request->str('sip_tcp_port', (string) SipPort::TCP_DEFAULT);
             $tlsPort = $request->str('sip_tls_port', (string) SipPort::TLS_DEFAULT);
             if (!SipPort::valid($sipPort) || !SipPort::valid($tcpPort) || !SipPort::valid($tlsPort)) {
@@ -343,7 +343,6 @@ final class SystemController extends BaseController
                 Flash::error('A SIP trunk still uses the transport you are trying to disable. Change that trunk first.');
                 return Response::redirect('/system/settings');
             }
-            $oldSipPort = \App\Services\SipProxyManager::LISTEN_PORT();
             $this->saveGlobalSetting('sip_udp_port', $sipPort);
             $this->saveGlobalSetting('sip_tcp_enabled', $tcpEnabled ? '1' : '0');
             $this->saveGlobalSetting('sip_tcp_port', $tcpPort);
@@ -403,29 +402,7 @@ final class SystemController extends BaseController
 
         $this->audit('settings.update', 'settings', $tid);
         $this->applyToAsterisk('settings');
-        // Regenerate Kamailio config and restart when the SIP port changed.
-        if ($this->app->auth()->isSuperAdmin() && isset($oldSipPort) && $oldSipPort > 0) {
-            $newPort = \App\Services\SipProxyManager::LISTEN_PORT();
-            if ($oldSipPort !== $newPort) {
-                try {
-                    $routes = \App\Services\SipProxyManager::routes();
-                    @file_put_contents('/etc/kamailio/tenant-routes.conf',
-                        \App\Services\SipProxyManager::renderRoutes($routes));
-                    @file_put_contents('/etc/kamailio/kamailio.cfg',
-                        \App\Services\SipProxyManager::kamailioConfig(\App\Services\SipProxyManager::renderRoutes($routes)));
-                    exec('sudo -n /usr/local/sbin/asterisk-panel-restart all 2>&1', $out, $rc);
-                } catch (\Throwable $e) {
-                    \App\Core\Logger::warning('Kamailio restart failed', ['error' => $e->getMessage()]);
-                }
-                Flash::success('Settings saved. SIP port changed from ' . $oldSipPort . ' to ' . $newPort . ' - Kamailio and Asterisk restarted.');
-            } else {
-                Flash::success('Settings saved.');
-            }
-        } elseif ($this->app->auth()->isSuperAdmin()) {
-            Flash::success('Settings saved. SIP port configuration was regenerated; restart Asterisk to activate a changed listener port.');
-        } else {
-            Flash::success('Settings saved.');
-        }
+        Flash::success('Settings saved.');
         return Response::redirect('/system/settings');
     }
 
