@@ -17,6 +17,7 @@ $check(str_contains($code, '/var/lib/asterisk'), 'script migrates lib data (voic
 $check(str_contains($code, 'tenants'), 'script scans per-tenant directories');
 $check(str_contains($code, 'astdb'), 'script merges the per-tenant astdb');
 $check(!str_contains($code, 'keyblob'), 'astdb merge is positional, not tied to one column-name generation');
+$check(str_contains($code, "SPOOL_ROOT . '/voicemail'"), 'spool-side voicemail is migrated (Asterisk default root is ${astspooldir}/voicemail)');
 $check(str_contains($code, 'copy'), 'script copies rather than moves data');
 $check(!str_contains($code, 'rmdir(') && !str_contains($code, "unlink(\$src"), 'script never deletes source data');
 
