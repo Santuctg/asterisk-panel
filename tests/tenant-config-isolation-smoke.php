@@ -22,6 +22,12 @@ $db->insert('voicemail', ['tenant_id' => $a, 'extension_id' => $extA, 'pin' => '
 $db->insert('voicemail', ['tenant_id' => $b, 'extension_id' => $extB, 'pin' => '2222', 'name' => 'MailBravo', 'email' => 'b@bravo.test', 'timezone' => 'UTC', 'enabled' => 1]);
 $db->insert('moh_classes', ['tenant_id' => $a, 'name' => 'mohalpha', 'directory' => '/tmp/mohalpha']);
 $db->insert('moh_classes', ['tenant_id' => $b, 'name' => 'mohbravo', 'directory' => '/tmp/mohbravo']);
+// Both tenants use the same queue and park extensions: only tenant-prefixed
+// section names keep them apart in the single shared instance.
+$db->insert('queues', ['tenant_id' => $a, 'extension' => '600', 'name' => 'SupportAlpha', 'enabled' => 1]);
+$db->insert('queues', ['tenant_id' => $b, 'extension' => '600', 'name' => 'SupportBravo', 'enabled' => 1]);
+$db->insert('parking_lots', ['tenant_id' => $a, 'name' => 'ParkAlpha', 'extension' => '70', 'parked_range' => '701-750', 'return_extension' => '1001', 'enabled' => 1]);
+$db->insert('parking_lots', ['tenant_id' => $b, 'name' => 'ParkBravo', 'extension' => '70', 'parked_range' => '761-810', 'return_extension' => '2002', 'enabled' => 1]);
 
 App\Services\Asterisk\AsteriskInstance::ensureForTenant($a);
 $instance = App\Services\Asterisk\AsteriskInstance::forTenant($a);
@@ -45,15 +51,37 @@ $check(str_contains($moh, 'mohalpha') && !str_contains($moh, 'mohbravo'),
 $check(str_contains($moh, 'cache_classes = yes') && !str_contains($moh, 'cachemclasses'),
     'music-on-hold uses the option name Asterisk understands');
 $ports = $gen->renderPjsipPort();
-// Tenant A (id 1) binds its derived internal port; tenant B's web port
-// (6070) must not appear in A's instance file.
-$check(str_contains($ports, 'bind = 0.0.0.0:' . App\Services\SipProxyManager::internalPort($a))
+// The single Asterisk instance binds the global SIP UDP port; tenant web
+// ports (6070) must never appear in its files.
+$check(str_contains($ports, 'bind = 0.0.0.0:' . App\Services\Asterisk\SipPort::configured())
     && !str_contains($ports, 'bind = 0.0.0.0:6070'),
-    'isolated transports bind only the instance tenant ports');
+    'isolated transports bind the global SIP UDP port, never a tenant web port');
 
 $shared = new App\Services\Asterisk\ConfigGenerator();
 $sharedEndpoints = $shared->renderPjsipEndpoints();
-$check(!str_contains($sharedEndpoints, 'secret-alpha') && str_contains($sharedEndpoints, 'secret-bravo'),
-    'the shared generator drops tenants that have their own instance');
+$check(str_contains($sharedEndpoints, 'secret-alpha') && str_contains($sharedEndpoints, 'secret-bravo'),
+    'the shared generator renders every tenant, even ones with their own instance');
+$sharedDialplan = $shared->renderDialplan();
+$check(str_contains($sharedDialplan, 'TENANT: Alpha') && str_contains($sharedDialplan, 'TENANT: Bravo'),
+    'the shared dialplan renders every tenant');
+
+$queues = $shared->renderQueues();
+$check(preg_match('/\[\w+-\d+\]/', $queues) === 1 || !str_contains($queues, '['),
+    'Queue sections are tenant-prefixed');
+$check(str_contains($queues, "[alpha-600]") && str_contains($queues, "[bravo-600]") && !str_contains($queues, "[600]"),
+    'the same queue extension cannot collide across tenants');
+$check(str_contains($sharedDialplan, 'Queue(alpha-600') && str_contains($sharedDialplan, 'Queue(bravo-600'),
+    'the dialplan dials the tenant-prefixed queue name');
+
+$parking = $shared->renderParking();
+$check(str_contains($parking, 'parkext = alpha-70') && str_contains($parking, 'parkext = bravo-70')
+    && !preg_match('/^parkext = 70$/m', $parking),
+    'parkext is tenant-prefixed');
+
+$sharedPorts = $shared->renderPjsipPort();
+$check(str_contains($sharedPorts, 'bind = 0.0.0.0:' . App\Services\Asterisk\SipPort::configured())
+    && !str_contains($sharedPorts, 'bind = 0.0.0.0:6070')
+    && !str_contains($sharedPorts, 'bind = 0.0.0.0:5070'),
+    'the shared instance binds the global SIP UDP port');
 
 echo "Tenant config isolation smoke checks passed.\n";

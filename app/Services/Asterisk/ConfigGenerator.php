@@ -50,8 +50,8 @@ final class ConfigGenerator
         if ($this->scopeTenantId !== null) {
             return [" AND {$column} = ?", [$this->scopeTenantId]];
         }
-        // The shared instance must stop serving tenants that moved to their own.
-        return [" AND {$column} NOT IN (SELECT tenant_id FROM asterisk_instances WHERE enabled = 1 AND tenant_id IS NOT NULL)", []];
+        // The single legacy instance renders every tenant.
+        return ["", []];
     }
 
     /** Tenants visible to this generator: all of them, or just the instance's tenant. */
@@ -60,9 +60,7 @@ final class ConfigGenerator
         if ($this->scopeTenantId !== null) {
             return $this->db->all("SELECT {$columns} FROM tenants WHERE id = ?", [$this->scopeTenantId]);
         }
-        return $this->db->all("SELECT {$columns} FROM tenants
-            WHERE id NOT IN (SELECT tenant_id FROM asterisk_instances WHERE enabled = 1 AND tenant_id IS NOT NULL)
-            ORDER BY id");
+        return $this->db->all("SELECT {$columns} FROM tenants ORDER BY id");
     }
 
     /** Write every managed file, then return the list written. */
@@ -161,14 +159,16 @@ final class ConfigGenerator
         $settings = SipPort::settings();
         $scoped = $this->scopeTenantId !== null;
         $effective = $scoped ? SipPort::forTenant($this->scopeTenantId) : $settings;
-        $udpPort = $scoped ? $this->instancePort('udp') : \App\Services\SipProxyManager::internalPort(0);
-        $tcpPort = $scoped ? $this->instancePort('tcp') : $settings['tcp_port'];
-        $tlsPort = $scoped ? $this->instancePort('tls') : $settings['tls_port'];
+        // The single Asterisk instance binds the global SIP UDP port; there
+        // are no per-tenant listeners left to derive.
+        $udpPort = SipPort::configured();
+        $tcpPort = $scoped ? 0 : $settings['tcp_port'];
+        $tlsPort = $scoped ? 0 : $settings['tls_port'];
 
         $out = ";; Generated SIP transports - do not edit by hand.\n\n";
         $out .= "[panel-transport-udp]\ntype = transport\nprotocol = udp\nbind = 0.0.0.0:{$udpPort}\n\n";
-        // Tenant web ports belong to the SIP proxy; the Asterisk instances
-        // only bind their own internal listeners.
+        // An isolated instance only binds UDP; the shared instance also binds
+        // the global TCP/TLS listeners when they are enabled.
         if (!empty($effective['tcp_enabled']) && (!$scoped || $tcpPort > 0)) {
             $out .= "[panel-transport-tcp]\ntype = transport\nprotocol = tcp\nbind = 0.0.0.0:{$tcpPort}\n\n";
         }
@@ -181,68 +181,10 @@ final class ConfigGenerator
         return $out;
     }
 
-    /** Port this instance should listen on for a protocol (0 = transport not configured). */
-    private function instancePort(string $protocol): int
+    /** PJSIP transport name for a tenant's protocol: the single shared listener. */
+    private function transportForTenant(string $protocol): string
     {
-        if ($this->scopeTenantId === null) {
-            return 0;
-        }
-        if ($protocol !== 'udp') {
-            return 0;
-        }
-        // The tenant's web port is a PROXY listener; this instance listens on
-        // a derived, unique internal port.
-        return \App\Services\SipProxyManager::internalPort($this->scopeTenantId);
-    }
-
-    /** @var array<string, array<int,int>>|null protocol => tenant id => custom port */
-    private ?array $tenantTransports = null;
-
-    /** @return array<string, array<int,int>> protocol => tenant id => port (valid, differs from the global one) */
-    private function tenantTransports(): array
-    {
-        if ($this->tenantTransports !== null) {
-            return $this->tenantTransports;
-        }
-        $this->tenantTransports = [];
-        $settings = SipPort::settings();
-        $global = ['udp' => $settings['udp_port'], 'tcp' => $settings['tcp_port'], 'tls' => $settings['tls_port']];
-        $enabled = ['udp' => true, 'tcp' => $settings['tcp_enabled'], 'tls' => $settings['tls_enabled']];
-        $columns = ['udp' => 'sip_port', 'tcp' => 'sip_tcp_port', 'tls' => 'sip_tls_port'];
-        try {
-            foreach ($this->db->all('SELECT id, sip_port, sip_tcp_port, sip_tls_port FROM tenants WHERE enabled = 1'
-                . ($this->scopeTenantId === null
-                    ? ' AND id NOT IN (SELECT tenant_id FROM asterisk_instances WHERE enabled = 1 AND tenant_id IS NOT NULL)'
-                    : '')) as $row) {
-                foreach ($columns as $protocol => $column) {
-                    $port = (int) ($row[$column] ?? 0);
-                    // The global default port belongs to the main instance:
-                    // a tenant instance claiming it must not leak into the
-                    // shared instance's file (it would collide there too).
-                    if ($port <= 0 || !$enabled[$protocol] || !SipPort::valid((string) $port)) {
-                        continue;
-                    }
-                    if ($port === $global[$protocol] && $this->scopeTenantId === null) {
-                        continue;
-                    }
-                    $this->tenantTransports[$protocol][(int) $row['id']] = $port;
-                }
-            }
-        } catch (\Throwable) {
-            // Older schema without the port columns: keep the shared transports.
-        }
-        return $this->tenantTransports;
-    }
-
-    /** PJSIP transport name for a tenant: its own listener for that protocol or the global one. */
-    private function transportForTenant(int $tenantId, string $protocol = 'udp'): string
-    {
-        if ($this->scopeTenantId !== null) {
-            // An isolated instance's base transports already belong to this tenant.
-            return 'panel-transport-' . $protocol;
-        }
-        $port = $this->tenantTransports()[$protocol][$tenantId] ?? null;
-        return $port === null ? 'panel-transport-' . $protocol : "panel-transport-{$protocol}-{$port}";
+        return 'panel-transport-' . $protocol;
     }
 
     public function renderPjsipEndpoints(): string
@@ -298,10 +240,6 @@ final class ConfigGenerator
             $out .= "; ---- {$extension} ({$this->esc((string) $ext['name'])}) context={$ctx} ----\n";
             $out .= "[{$name}](endpoint_basic)\n";
             $out .= "context = {$ctx}\n";
-            $tenantTransport = $this->transportForTenant((int) $ext['tenant_id']);
-            if ($tenantTransport !== 'panel-transport-udp') {
-                $out .= "transport = {$tenantTransport}\n";
-            }
             $out .= "auth = {$name}\n";
             $out .= "aors = {$name}\n";
             $out .= "identify_by = username,auth_username\n";
@@ -378,7 +316,7 @@ final class ConfigGenerator
             $host = $this->sipValue((string) $t['host']);
             $username = $this->sipValue((string) $t['username']);
             $transport = in_array((string) ($t['transport'] ?? 'udp'), ['udp', 'tcp', 'tls'], true) ? (string) $t['transport'] : 'udp';
-            $transportName = $this->transportForTenant((int) $t['tenant_id'], $transport);
+            $transportName = $this->transportForTenant($transport);
             $out .= "; ---- {$trunkName} ({$host}) ----\n";
 
             // Registration (outbound auth) block.
@@ -910,7 +848,7 @@ final class ConfigGenerator
             }
             $out .= $this->announcementGosub((int) ($q['announcement_id'] ?? 0), $tid);
             $out .= " same => n,Set(__PANEL_CALL_STAGE={$this->stageLabel('Queue: ' . (string) $q['name'])})\n";
-            $out .= " same => n,Queue({$extension},tT,,," . (int) $q['max_wait'] . ")\n";
+            $out .= " same => n,Queue({$ctx}-{$extension},tT,,," . (int) $q['max_wait'] . ")\n";
             $out .= " same => n,Hangup()\n\n";
         }
         return $out;
@@ -1147,7 +1085,7 @@ final class ConfigGenerator
                 $realm = $this->tenantRealm((string) ($t['domain'] ?? ''), (string) $ctx);
                 $extension = $this->dialToken((string) $q['extension']);
                 $out .= "; {$this->esc((string) $q['name'])} ({$extension})\n";
-                $out .= "[{$extension}]\n";
+                $out .= "[{$ctx}-{$extension}]\n";
                 $out .= "context = {$ctx}\n";
                 $out .= "musicclass = " . $this->mohClassName($tid, (string) ($q['moh_class'] ?: 'default')) . "\n";
                 $out .= "timeout = " . (int) $q['timeout'] . "\n";
@@ -1199,10 +1137,11 @@ final class ConfigGenerator
 
         foreach ($lots as $l) {
             $ctx = $this->contextName((string) $this->db->scalar('SELECT context FROM tenants WHERE id = ?', [$l['tenant_id']]));
+            $extension = $this->dialToken((string) $l['extension']);
             $out .= "; {$this->esc((string) $l['name'])}\n";
             $out .= "[parkinglot-{$l['id']}]\n";
             $out .= "context = {$ctx}-{$l['id']}\n";
-            $out .= "parkext = {$this->dialToken((string) $l['extension'])}\n";
+            $out .= "parkext = {$ctx}-{$extension}\n";
             $out .= "parkextsounds = " . ($l['play_sounds'] ? 'yes' : 'no') . "\n";
             $out .= "parktime = " . (int) $l['timeout'] . "\n";
             $out .= "parkedcalltransfers = " . ($l['allow_transfer'] ? 'yes' : 'no') . "\n";
