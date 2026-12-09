@@ -79,7 +79,11 @@ $mergeCopy = static function (string $src, string $dst) use (&$mergeCopy): array
 
 /**
  * Merge one tenant astdb into the legacy astdb without clobbering keys the
- * destination already holds (INSERT OR IGNORE over the astdb keyblob PK).
+ * destination already holds (INSERT OR IGNORE over the primary key).
+ *
+ * Merging positionally (SELECT *) keeps this independent of the column
+ * names Asterisk used when each database was created — named columns have
+ * differed between database generations and made the merge fail.
  */
 $mergeAstdb = static function (string $src, string $dst) use ($ran): array {
     if (!is_file($src)) {
@@ -93,7 +97,7 @@ $mergeAstdb = static function (string $src, string $dst) use ($ran): array {
         'sqlite3 ' . escapeshellarg($dst) .
         ' ' . escapeshellarg(
             "ATTACH DATABASE '" . str_replace("'", "''", $src) . "' AS tenant;" .
-            'INSERT OR IGNORE INTO astdb SELECT keyblob, valueblob FROM tenant.astdb;' .
+            'INSERT OR IGNORE INTO astdb SELECT * FROM tenant.astdb;' .
             'DETACH DATABASE tenant;'
         )
     );
