@@ -27,7 +27,7 @@ $s = static fn (string $k, string $d = '') => $settings[$k] ?? $d;
         <div class="form-grid">
             <?php echo field_text('sip_udp_port', 'SIP UDP port (phones)', (string) \App\Services\Asterisk\SipPort::configured(), [
                 'type' => 'number', 'min' => 1024, 'max' => 65535,
-                'hint' => 'Every phone from every tenant registers on this port; the SIP proxy routes each by tenant domain.',
+                'hint' => 'Every phone from every tenant registers on this port. Extensions are isolated by dialplan context, not by port.',
             ]); ?>
             <?php
             $sipFields = [
@@ -52,7 +52,7 @@ $s = static fn (string $k, string $d = '') => $settings[$k] ?? $d;
             endforeach;
             ?>
         </div>
-        <p class="hint mt-3 mb-0">One global setting for every tenant. Internal per-instance listeners are assigned automatically. Changing the UDP phone port or transports requires Apply config + Asterisk restart to rebind.</p>
+        <p class="hint mt-3 mb-0">One global setting for every tenant on a single Asterisk instance; each tenant keeps its own dialplan context. Changing the UDP phone port or transports requires Apply config + Asterisk restart to rebind.</p>
     </div>
 </div>
 <?php endif; ?>
