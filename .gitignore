@@ -22,3 +22,6 @@ Thumbs.db
 *.log
 *.sqlite
 *.sqlite3
+
+# Superpowers SDD workspaces (scratch)
+.superpowers/
